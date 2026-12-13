@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- rounded play triangle -->
+    <path android:pathData="M45,38.5 L68,52 Q70.5,54 68,56 L45,69.5 Q42,71 42,67.5 L42,40.5 Q42,37 45,38.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="42" android:startY="38" android:endX="70" android:endY="70">
+                <item android:offset="0" android:color="#FFFF6B4A" />
+                <item android:offset="1" android:color="#FF8B3DFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- sound-wave arcs -->
+    <path android:pathData="M30,40 A26,26 0 0,0 30,68" android:strokeWidth="4.5" android:strokeLineCap="round" android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="24" android:startY="40" android:endX="30" android:endY="68">
+                <item android:offset="0" android:color="#FFFF6B4A" />
+                <item android:offset="1" android:color="#FF8B3DFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M78,40 A26,26 0 0,1 78,68" android:strokeWidth="4.5" android:strokeLineCap="round" android:fillColor="#00000000" android:strokeColor="#FFC54BD8" />
+    <path android:pathData="M86,33 A34,34 0 0,1 86,75" android:strokeWidth="4" android:strokeLineCap="round" android:fillColor="#00000000" android:strokeColor="#998B3DFF" />
+</vector>

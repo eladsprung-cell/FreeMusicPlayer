@@ -1,0 +1,21 @@
+# Copy this file to "local.properties" (same folder) and fill in your values.
+# local.properties is in .gitignore — it is NEVER uploaded to GitHub.
+
+# Path to the Android SDK (Android Studio fills this in automatically)
+sdk.dir=/path/to/Android/Sdk
+
+# ---- Free content API keys (see docs/SETUP_GUIDE.md, step 3) ----
+JAMENDO_CLIENT_ID=
+AUDIUS_API_KEY=
+PODCASTINDEX_KEY=
+PODCASTINDEX_SECRET=
+
+# ---- In-app updates: your PUBLIC GitHub repo as owner/name ----
+GITHUB_REPO=your-github-username/FreeMusicPlayer
+
+# ---- Release signing (see docs/SETUP_GUIDE.md, step 5) ----
+# Path to your keystore, absolute or relative to this folder. Keep the .jks OUTSIDE git.
+RELEASE_STORE_FILE=/path/to/freemusicplayer-release.jks
+RELEASE_STORE_PASSWORD=
+RELEASE_KEY_ALIAS=fmp
+RELEASE_KEY_PASSWORD=
