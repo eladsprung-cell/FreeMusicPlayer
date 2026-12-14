@@ -24,7 +24,7 @@ fun secret(name: String, default: String = ""): String =
 // ---- Version: change ONLY appVersionName for each release (e.g. "1.2.3"). ----
 // versionCode is derived from it: 1.2.3 -> 10203. The in-app updater uses the same rule
 // on the GitHub release tag (v1.2.3), so tags and versionName must match.
-val appVersionName = "1.2.1"
+val appVersionName = "1.3.0"
 val appVersionCode = appVersionName.split(".").map { it.toInt() }
     .let { (maj, min, pat) -> maj * 10000 + min * 100 + pat }
 

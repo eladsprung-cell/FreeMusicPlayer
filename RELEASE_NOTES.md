@@ -1,4 +1,4 @@
-What's new in 1.2.1:
-- Top podcasts: now also uses the free fyyd and gpodder.net directories, so the section loads even when Apple is slow or blocked.
-- Podcast search also searches fyyd.
-- Spotify import: searches harder (retries, title-only search), adds covers / remixes when the original isn't on free sources, and tells you if the music sources couldn't be reached.
+What's new in 1.3.0:
+- Sign in with email and password (with password reset) or with Google, in Settings → Account.
+- Your playlists, liked songs, podcast subscriptions, followed artists and podcast positions sync to every phone you sign in on.
+- Announcements from the FreeMusicPlayer team.
