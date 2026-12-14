@@ -29,6 +29,8 @@ class AppUi(
     var menuTrack by mutableStateOf<Track?>(null)
     /** Tracks waiting for "Add to playlist" choice. */
     var addToPlaylist by mutableStateOf<List<Track>?>(null)
+    /** Text (e.g. a Spotify link shared into the app) to prefill the Import screen with. */
+    var pendingImport by mutableStateOf<String?>(null)
 
     fun toast(msg: String) { scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg) } }
 

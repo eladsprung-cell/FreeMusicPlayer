@@ -75,3 +75,22 @@ class ImportTest {
         assertNull(AiPlaylistMaker.parsePlan("no json here"))
     }
 }
+
+class SpotifyLinkTest {
+    @Test fun ids() {
+        assertEquals("playlist" to "37i9dQZF1DXcBWIGoYBM5M",
+            com.freemusicplayer.app.data.SpotifyLink.parseId("Check this https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc"))
+        assertEquals("album" to "4aawyAB9vmqN3uQ7FjRGTy",
+            com.freemusicplayer.app.data.SpotifyLink.parseId("https://open.spotify.com/intl-de/album/4aawyAB9vmqN3uQ7FjRGTy"))
+        assertNull(com.freemusicplayer.app.data.SpotifyLink.parseId("https://example.com/playlist/x"))
+    }
+
+    @Test fun embedPage() {
+        val html = """<html><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"state":{"data":{"entity":
+            {"type":"playlist","name":"Chill Mix","trackList":[{"uri":"spotify:track:1","title":"Night Owl","subtitle":"Broke For Free, Someone"},
+            {"uri":"spotify:track:2","title":"Sunrise","subtitle":"Lobo Loco"}]}}}}}}</script></html>"""
+        val p = com.freemusicplayer.app.data.SpotifyLink.parseEmbed(html)!!
+        assertEquals("Chill Mix", p.name)
+        assertEquals(listOf(ImportItem("Night Owl", "Broke For Free"), ImportItem("Sunrise", "Lobo Loco")), p.items)
+    }
+}

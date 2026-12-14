@@ -189,3 +189,61 @@ object SongMatcher {
             }.awaitAll()
         }
 }
+
+/**
+ * Reads a Spotify share link (playlist or album) from Spotify's public embed page: only song
+ * names and artists, never audio. Note: Spotify's terms don't allow automated reading of their
+ * pages; the user chose to enable this anyway. The embed page lists up to about 100 songs.
+ */
+object SpotifyLink {
+    private val idRegex = Regex("""(?:open\.spotify\.com/(?:intl-[a-z]+/)?|spotify:)(playlist|album)[/:]([A-Za-z0-9]{10,40})""")
+
+    fun isSpotifyLink(text: String) = "open.spotify.com" in text || "spotify.link" in text || "spotify:playlist:" in text || "spotify:album:" in text
+
+    /** (type, id) from a link, or null. */
+    fun parseId(text: String): Pair<String, String>? = idRegex.find(text)?.let { it.groupValues[1] to it.groupValues[2] }
+
+    suspend fun fetch(text: String): ImportPlaylist {
+        var target = parseId(text)
+        if (target == null) {
+            // Short "spotify.link/…" links redirect to open.spotify.com.
+            val short = Regex("""https?://spotify\.link/\S+""").find(text)?.value
+                ?: throw java.io.IOException("That doesn't look like a Spotify playlist or album link.")
+            val finalUrl = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.freemusicplayer.app.data.remote.Http.client.newCall(okhttp3.Request.Builder().url(short).build()).execute()
+                    .use { it.request.url.toString() + " " + it.body.string().take(20_000) }
+            }
+            target = parseId(finalUrl) ?: throw java.io.IOException("Couldn't open that Spotify link.")
+        }
+        val (type, id) = target
+        val html = com.freemusicplayer.app.data.remote.Http.getText(
+            "https://open.spotify.com/embed/$type/$id",
+            mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"),
+        )
+        return parseEmbed(html) ?: throw java.io.IOException("Couldn't read the songs from that link. Is the playlist public?")
+    }
+
+    /** Parses the JSON Spotify puts in its embed page (__NEXT_DATA__). */
+    fun parseEmbed(html: String): ImportPlaylist? {
+        val m = Regex("""<script[^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL).find(html) ?: return null
+        val root = runCatching { Json.parseToJsonElement(m.groupValues[1]) }.getOrNull() ?: return null
+        val entity = findEntity(root) ?: return null
+        val name = (entity["name"].str() ?: entity["title"].str()).orEmpty().ifBlank { "Spotify playlist" }
+        val items = entity["trackList"].list().mapNotNull { t ->
+            val title = t["title"].str()?.trim().orEmpty()
+            if (title.isBlank()) null else ImportItem(title, t["subtitle"].str().orEmpty().split(",").first().trim())
+        }
+        return if (items.isEmpty()) null else ImportPlaylist(name, items)
+    }
+
+    /** Finds the object that holds "trackList", wherever Spotify moves it. */
+    private fun findEntity(e: JsonElement?, depth: Int = 0): JsonElement? {
+        if (e == null || depth > 12) return null
+        e.obj()?.let { o ->
+            if (o["trackList"].arr() != null) return e
+            o.values.forEach { v -> findEntity(v, depth + 1)?.let { return it } }
+        }
+        e.arr()?.forEach { v -> findEntity(v, depth + 1)?.let { return it } }
+        return null
+    }
+}

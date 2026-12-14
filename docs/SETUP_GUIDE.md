@@ -288,9 +288,16 @@ The **Actions** tab shows the build, and the release appears a few minutes later
 
 ## Importing playlists from Spotify
 
-The app doesn't use Spotify's API (it now requires a paid Premium account for developers) and
-doesn't read share links (that would mean scraping Spotify's website, which their terms forbid).
-Instead it reads Spotify's own data export:
+The app doesn't use Spotify's API (it now requires a paid Premium account for developers).
+Two ways work:
+
+**Quick: a share link.** In Spotify open a *public* playlist or album → **Share → Copy link**, then in the app
+go to **Library → + → Import playlists**, paste it and tap **Read songs from this Spotify link**
+(or share the link straight from Spotify to FreeMusicPlayer). This reads Spotify's public embed page,
+which Spotify's terms of use don't allow; you chose to enable it. It reads up to about 100 songs,
+and may stop working if Spotify changes its page.
+
+**Complete: your data file** (all playlists, Liked Songs and most-played):
 
 1. On a computer or phone browser go to **spotify.com → Account → Privacy settings**.
 2. Under **Download your data**, tick **Account data** and click **Request data**. Confirm the email.

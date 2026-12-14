@@ -65,6 +65,7 @@ import com.freemusicplayer.app.data.ImportPlaylist
 import com.freemusicplayer.app.data.OnDeviceAi
 import com.freemusicplayer.app.data.SongMatcher
 import com.freemusicplayer.app.data.SpotifyImportParser
+import com.freemusicplayer.app.data.SpotifyLink
 import com.freemusicplayer.app.data.model.Artist
 import com.freemusicplayer.app.data.model.Collection
 import com.freemusicplayer.app.data.model.Track
@@ -347,7 +348,9 @@ fun ImportScreen() {
     val scope = rememberCoroutineScope()
     var playlists by remember { mutableStateOf<List<ImportPlaylist>?>(null) }
     val selected = remember { mutableStateListOf<Int>() }
-    var pasted by remember { mutableStateOf("") }
+    var pasted by remember { mutableStateOf(ui.pendingImport.orEmpty()) }
+    var linkLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { ui.pendingImport = null }
     var error by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableStateOf<Pair<String, Float>?>(null) }
     val outcomes = remember { mutableStateListOf<ImportOutcome>() }
@@ -373,7 +376,7 @@ fun ImportScreen() {
         }
     }
 
-    val isShareLink = "open.spotify.com" in pasted || "spotify.link" in pasted || "spotify:" in pasted
+    val isShareLink = SpotifyLink.isSpotifyLink(pasted)
 
     fun runImport() {
         val list = playlists ?: return
@@ -410,16 +413,26 @@ fun ImportScreen() {
                     Icon(Icons.Default.FileOpen, null); Spacer(Modifier.width(6.dp)); Text("Choose the ZIP / JSON / CSV file")
                 }
                 Spacer(Modifier.height(16.dp))
-                Text("Option 2: paste a list", style = MaterialTheme.typography.titleMedium)
-                Text("One song per line, like \"Artist - Song\".", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Option 2: paste a Spotify link or a list", style = MaterialTheme.typography.titleMedium)
+                Text("In Spotify tap Share → Copy link on a public playlist or album and paste it here (reads up to about 100 songs). " +
+                    "Or paste one song per line, like \"Artist - Song\".", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(pasted, { pasted = it }, Modifier.fillMaxWidth().padding(top = 6.dp), minLines = 3, maxLines = 8,
                     placeholder = { Text("Kevin MacLeod - Monkeys Spinning Monkeys\nBroke For Free - Night Owl") })
-                if (isShareLink) NoticeCard("That's a Spotify share link. Reading it would mean scraping Spotify's website, which their terms don't allow. " +
-                    "Use option 1, or open the playlist in Spotify and copy the song names into a list.", Modifier.padding(top = 6.dp))
-                TextButton(onClick = {
+                if (isShareLink) Button(onClick = {
+                    scope.launch {
+                        error = null; linkLoading = true
+                        try { val p = SpotifyLink.fetch(pasted); playlists = listOf(p); selected.clear(); selected.add(0) }
+                        catch (e: Exception) { error = e.message ?: "Couldn't read that link" }
+                        linkLoading = false
+                    }
+                }, enabled = !linkLoading, modifier = Modifier.padding(top = 6.dp)) {
+                    if (linkLoading) CircularProgressIndicator(Modifier.padding(end = 8.dp).height(18.dp).width(18.dp), strokeWidth = 2.dp)
+                    Text("Read songs from this Spotify link")
+                }
+                else TextButton(onClick = {
                     val p = SpotifyImportParser.parseText(pasted, "Imported playlist")
                     if (p == null) error = "No songs found in the text." else { playlists = listOf(p); selected.clear(); selected.add(0); error = null }
-                }, enabled = pasted.isNotBlank() && !isShareLink) { Text("Use this list") }
+                }, enabled = pasted.isNotBlank()) { Text("Use this list") }
             }
         }
         error?.let { item { NoticeCard(it, icon = Icons.Default.ErrorOutline) } }

@@ -169,6 +169,11 @@ private fun SharedLinkDialog(activity: MainActivity, ui: AppUi) {
     val text by activity.sharedText.collectAsState()
     val url = text?.let { Regex("https?://\\S+").find(it)?.value } ?: return
     val close = { activity.sharedText.value = null }
+    if (com.freemusicplayer.app.data.SpotifyLink.isSpotifyLink(url)) {
+        // Shared from the Spotify app: go straight to Import with the link filled in.
+        LaunchedEffect(url) { ui.pendingImport = url; close(); ui.nav.navigate("import") }
+        return
+    }
     AlertDialog(
         onDismissRequest = close,
         title = { Text("Add this link?") },

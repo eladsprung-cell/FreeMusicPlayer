@@ -13,20 +13,32 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Skip quietly until the signing secrets have been added (see the setup guide).
+      HAS_KEY: ${{ secrets.KEYSTORE_BASE64 != '' }}
     steps:
+      - name: Signing secrets missing, skipping
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::Add the KEYSTORE_BASE64 and password secrets to build releases here."
+
       - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
 
       - uses: actions/setup-java@v4
+        if: env.HAS_KEY == 'true'
         with:
           distribution: temurin
           java-version: "21"
 
       - uses: android-actions/setup-android@v3
+        if: env.HAS_KEY == 'true'
 
       - name: Install Android platform
+        if: env.HAS_KEY == 'true'
         run: sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
 
       - name: Restore secrets
+        if: env.HAS_KEY == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
@@ -35,11 +47,13 @@ jobs:
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json; fi
 
       - name: Check tag matches app version
+        if: env.HAS_KEY == 'true'
         run: |
           TAG="${GITHUB_REF_NAME#v}"
           grep -q "val appVersionName = \"$TAG\"" app/build.gradle.kts || { echo "Tag v$TAG does not match appVersionName in app/build.gradle.kts"; exit 1; }
 
       - name: Build signed APK
+        if: env.HAS_KEY == 'true'
         env:
           RELEASE_STORE_FILE: ${{ runner.temp }}/release.jks
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -56,8 +70,13 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "FreeMusicPlayer-${GITHUB_REF_NAME}.apk"
 
       - name: Publish GitHub Release
+        if: env.HAS_KEY == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "FreeMusicPlayer-${GITHUB_REF_NAME}.apk" \
-            --title "FreeMusicPlayer ${GITHUB_REF_NAME}" --notes-file RELEASE_NOTES.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "FreeMusicPlayer-${GITHUB_REF_NAME}.apk" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "FreeMusicPlayer-${GITHUB_REF_NAME}.apk" \
+              --title "FreeMusicPlayer ${GITHUB_REF_NAME}" --notes-file RELEASE_NOTES.md
+          fi

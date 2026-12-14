@@ -61,8 +61,9 @@ served as `audio/*`.
   new releases, genre and mood browsing, classical public-domain recordings.
 * AI playlists: on-device Gemini Nano (ML Kit GenAI) on supported phones, otherwise the user's own free Gemini API key.
   The AI only plans genres and search terms; songs always come from the free sources above.
-* Import playlists from Spotify's "Download your data" export (ZIP/JSON), a CSV, or a pasted "Artist - Song" list,
-  matched against the free catalogs. No Spotify API and no Spotify audio.
+* Import playlists from a Spotify share link (song names read from Spotify's public embed page; against
+  Spotify's terms of use, enabled at the owner's request), Spotify's "Download your data" export (ZIP/JSON),
+  a CSV, or a pasted "Artist - Song" list, matched against the free catalogs. No Spotify API and no Spotify audio.
 * Sleep timer (minutes or end of song, with fade-out), system equalizer with presets, home-screen widget,
   Android Auto browsing (Recent, Liked, Playlists, Made for you, Downloads, Podcasts) and voice search,
   resume after restart, auto-download of new podcast episodes.
