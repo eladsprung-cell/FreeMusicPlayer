@@ -1,6 +1,10 @@
 package com.freemusicplayer.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -101,8 +105,7 @@ fun SearchScreen() {
         if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
 
         when {
-            !vm.searched && !vm.loading -> EmptyState(Icons.Default.TravelExplore, "Search every free source at once",
-                "Jamendo, Audius, Internet Archive, ccMixter, radio stations and millions of podcasts — results are merged and labeled by source.")
+            !vm.searched && !vm.loading -> GenreGrid()
             vm.searched && r.isEmpty && !vm.loading -> {
                 if (r.failedSources.isNotEmpty()) NoticeCard("Couldn't reach: ${r.failedSources.joinToString()}")
                 EmptyState(Icons.Default.Search, "No results", "Try a different spelling or fewer words.")
@@ -132,6 +135,39 @@ fun SearchScreen() {
                     items(shown.size, key = { "r" + shown[it].mediaId }) { i -> TrackRow(shown[i], onClick = { ui.play(shown, i) }) }
                 }
             }
+        }
+    }
+}
+
+/** Browse by genre and mood (shown before you type). */
+@Composable
+private fun GenreGrid() {
+    val ui = LocalAppUi.current
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        androidx.compose.foundation.lazy.grid.GridCells.Adaptive(160.dp),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+            Text("Browse all", style = MaterialTheme.typography.titleLarge)
+        }
+        items(com.freemusicplayer.app.data.model.GENRES.size) { i ->
+            val g = com.freemusicplayer.app.data.model.GENRES[i]
+            val c = androidx.compose.ui.graphics.Color(g.color)
+            androidx.compose.foundation.layout.Box(
+                Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(12.dp))
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c, c.copy(alpha = 0.55f))))
+                    .clickable { ui.openCollection(com.freemusicplayer.app.data.model.Collection("genre:$i",
+                        com.freemusicplayer.app.data.model.Source.JAMENDO, g.title, "Jamendo + Audius")) }
+                    .padding(12.dp),
+            ) {
+                Text(g.title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = androidx.compose.ui.graphics.Color.White)
+            }
+        }
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+            Text("Search merges Jamendo, Audius, Internet Archive, ccMixter, radio stations and podcasts, labeled by source.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }

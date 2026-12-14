@@ -37,6 +37,9 @@ data class Track(
     val publishedAt: Long = 0,
     val description: String = "",
     val license: String? = null,
+    /** "<source>:<artist id>" when the source has artist pages (Jamendo, Audius). */
+    val artistId: String? = null,
+    val genre: String = "",
 ) {
     val isPodcast get() = kind == TrackKind.EPISODE
     val isLive get() = kind == TrackKind.RADIO
@@ -75,3 +78,31 @@ data class SearchResults(
 ) {
     val isEmpty get() = tracks.isEmpty() && collections.isEmpty() && podcasts.isEmpty() && radio.isEmpty()
 }
+
+/** An artist page (Jamendo / Audius): followable, with their tracks newest first. */
+@Serializable
+data class Artist(
+    val key: String,             // "jamendo:123" or "audius:abc"
+    val source: Source,
+    val name: String,
+    val imageUrl: String? = null,
+    val bio: String = "",
+)
+
+/** Genre / mood tiles: one Jamendo tag + one Audius genre per tile. */
+data class Genre(val title: String, val jamendoTag: String, val audiusGenre: String?, val color: Long)
+
+val GENRES = listOf(
+    Genre("Pop", "pop", "Pop", 0xFFE8467C), Genre("Rock", "rock", "Rock", 0xFFC0392B),
+    Genre("Hip-Hop", "hiphop", "Hip-Hop/Rap", 0xFF8E44AD), Genre("Electronic", "electronic", "Electronic", 0xFF2E86DE),
+    Genre("Chill", "chillout", "Lo-Fi", 0xFF16A085), Genre("Lo-fi", "lofi", "Lo-Fi", 0xFF6C5CE7),
+    Genre("Ambient", "ambient", "Ambient", 0xFF0984E3), Genre("Jazz", "jazz", "Jazz", 0xFFD35400),
+    Genre("Classical", "classical", "Classical", 0xFF7F8C8D), Genre("Piano", "piano", null, 0xFF34495E),
+    Genre("Acoustic", "acoustic", "Acoustic", 0xFFB7950B), Genre("Folk", "folk", "Folk", 0xFF27AE60),
+    Genre("Metal", "metal", "Metal", 0xFF2D3436), Genre("Reggae", "reggae", "Reggae", 0xFF00A86B),
+    Genre("World", "world", "World", 0xFFE17055), Genre("Soundtrack", "soundtrack", "Soundtrack", 0xFF5F27CD),
+    Genre("House", "house", "House", 0xFFFF6B4A), Genre("Techno", "techno", "Techno", 0xFF341F97),
+    Genre("Funk & Soul", "funk", "Funk", 0xFFE67E22), Genre("Blues", "blues", "Blues", 0xFF1E3799),
+    Genre("Latin", "latin", "Latin", 0xFFFF9F43), Genre("Focus", "instrumental", "Instrumental", 0xFF10AC84),
+    Genre("Workout", "energetic", "Dubstep", 0xFFEE5253), Genre("Relax", "relaxing", "Ambient", 0xFF48DBFB),
+)

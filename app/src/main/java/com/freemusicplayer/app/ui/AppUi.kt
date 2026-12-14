@@ -52,6 +52,14 @@ class AppUi(
     fun openPodcastFeed(feedUrl: String, title: String = "", art: String? = null) =
         openPodcast(Podcast(feedUrl, title, artworkUrl = art))
     fun openPlaylist(id: String) = nav.navigate("playlist/$id")
+    fun openArtist(key: String) = nav.navigate("artist/" + Uri.encode(key))
+    fun openArtistOf(t: Track) { t.artistId?.let { openArtist(it) } }
+
+    /** "Radio" from a song: similar songs, same artist and genre. */
+    fun startRadio(t: Track) = scope.launch {
+        library.remember(t)
+        openCollection(Collection("mix:radio:${t.mediaId}", t.source, "${t.title} Radio", "Songs like ${t.title}", t.artworkUrl))
+    }
     fun openAlbumOf(t: Track) {
         val id = t.albumId ?: return
         if (t.isPodcast && t.feedUrl != null) openPodcastFeed(t.feedUrl, t.album, t.artworkUrl)

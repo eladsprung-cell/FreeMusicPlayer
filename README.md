@@ -56,7 +56,16 @@ served as `audio/*`.
 * Optional sign-in (email/password with reset, or Google). Syncs playlists, likes, subscriptions and
   podcast positions through Firestore. Works fully without an account.
 * In-app updates from GitHub Releases: checks at launch plus a "Check for updates" button, shows what's new, downloads the APK and opens the installer.
-* Notifications: FCM announcements, plus local notifications for app updates, new episodes and finished downloads, each with its own switch in Settings.
+* Notifications: FCM announcements, plus local notifications for app updates, new episodes, finished downloads and new songs from followed artists, each with its own switch in Settings.
+* Discovery without any AI service: "Made for you" mixes from what you play, radio from any song, artist pages with Follow,
+  new releases, genre and mood browsing, classical public-domain recordings.
+* AI playlists: on-device Gemini Nano (ML Kit GenAI) on supported phones, otherwise the user's own free Gemini API key.
+  The AI only plans genres and search terms; songs always come from the free sources above.
+* Import playlists from Spotify's "Download your data" export (ZIP/JSON), a CSV, or a pasted "Artist - Song" list,
+  matched against the free catalogs. No Spotify API and no Spotify audio.
+* Sleep timer (minutes or end of song, with fade-out), system equalizer with presets, home-screen widget,
+  Android Auto browsing (Recent, Liked, Playlists, Made for you, Downloads, Podcasts) and voice search,
+  resume after restart, auto-download of new podcast episodes.
 
 ## Project layout
 

@@ -94,6 +94,18 @@ Put each value in `local.properties`.
 1. Go to https://api.podcastindex.org/signup and sign up with your email.
 2. They email you an **API Key** and an **API Secret**. Copy them into `PODCASTINDEX_KEY=` and `PODCASTINDEX_SECRET=`.
 
+### AI playlists (optional, free)
+The app first tries your phone's built-in AI (Gemini Nano). It only exists on some recent phones
+(for example recent Pixel and Galaxy flagships). If yours has it, Settings → AI shows "Download built-in AI".
+For every other phone, each user can add their own free Gemini key in the app:
+
+1. Go to https://aistudio.google.com and sign in with a Google account.
+2. Click **Get API key** → **Create API key**. No card is needed; don't turn on billing.
+3. In the app: **Settings → AI → Gemini API key**, paste it, tap **Save key**.
+
+The key stays on that phone. The free tier has a daily request limit, and in some countries
+Google doesn't offer the free tier at all (the app says so if that happens).
+
 ### Apple iTunes Search, Internet Archive, ccMixter, Radio Browser
 No signup and no key needed.
 
@@ -273,6 +285,29 @@ git push origin v1.0.1
 The **Actions** tab shows the build, and the release appears a few minutes later.
 
 ---
+
+## Importing playlists from Spotify
+
+The app doesn't use Spotify's API (it now requires a paid Premium account for developers) and
+doesn't read share links (that would mean scraping Spotify's website, which their terms forbid).
+Instead it reads Spotify's own data export:
+
+1. On a computer or phone browser go to **spotify.com → Account → Privacy settings**.
+2. Under **Download your data**, tick **Account data** and click **Request data**. Confirm the email.
+3. A few days later Spotify emails a ZIP file. Save it to your phone (for example to Google Drive or Downloads).
+4. In the app: **Library → + → Import playlists → Choose the ZIP / JSON / CSV file**.
+5. Pick the playlists and tap **Import**. Each song is searched on Audius and Jamendo. Songs that only
+   exist on paid services (most major-label hits) won't be found; the app tells you how many were matched.
+
+## Android Auto
+
+The app works with Android Auto. Because it's installed from GitHub and not the Play Store,
+Android Auto hides it until you allow unknown sources once:
+
+1. Open the **Android Auto** settings on your phone, scroll to the bottom and tap **Version** 10 times
+   to turn on developer settings.
+2. Open the menu (⋮) → **Developer settings** → turn on **Unknown sources**.
+3. Reconnect to the car. FreeMusicPlayer appears in the media apps.
 
 ## Troubleshooting
 

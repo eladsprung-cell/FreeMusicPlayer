@@ -24,7 +24,7 @@ fun secret(name: String, default: String = ""): String =
 // ---- Version: change ONLY appVersionName for each release (e.g. "1.2.3"). ----
 // versionCode is derived from it: 1.2.3 -> 10203. The in-app updater uses the same rule
 // on the GitHub release tag (v1.2.3), so tags and versionName must match.
-val appVersionName = "1.0.0"
+val appVersionName = "1.1.0"
 val appVersionCode = appVersionName.split(".").map { it.toInt() }
     .let { (maj, min, pat) -> maj * 10000 + min * 100 + pat }
 
@@ -120,6 +120,10 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
+    implementation("androidx.glance:glance-appwidget:1.2.0")
+    implementation("androidx.palette:palette-ktx:1.1.0")
+    // Google's on-device AI (Gemini Nano) — free, runs on supported phones only
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
 
     // Networking + images
     implementation("com.squareup.retrofit2:retrofit:3.0.0")

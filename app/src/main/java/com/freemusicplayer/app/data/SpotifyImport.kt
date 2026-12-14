@@ -1,0 +1,191 @@
+package com.freemusicplayer.app.data
+
+import com.freemusicplayer.app.data.model.Track
+import com.freemusicplayer.app.data.remote.MusicCatalog
+import com.freemusicplayer.app.data.remote.arr
+import com.freemusicplayer.app.data.remote.get
+import com.freemusicplayer.app.data.remote.list
+import com.freemusicplayer.app.data.remote.obj
+import com.freemusicplayer.app.data.remote.str
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
+
+/** A song name + artist read from the user's own Spotify data (no Spotify API involved). */
+data class ImportItem(val title: String, val artist: String)
+data class ImportPlaylist(val name: String, val items: List<ImportItem>)
+
+/**
+ * Reads playlists from:
+ *  - Spotify's "Download your data" export (the .zip, or Playlist1.json / YourLibrary.json /
+ *    StreamingHistory*.json inside it)
+ *  - a CSV with "Track Name" and "Artist Name(s)" columns (e.g. from playlist-export websites)
+ *  - plain text, one "Artist - Song" per line
+ */
+object SpotifyImportParser {
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    fun parse(bytes: ByteArray, fileName: String = ""): List<ImportPlaylist> {
+        if (bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) return parseZip(bytes)
+        val text = bytes.toString(Charsets.UTF_8).removePrefix("﻿")
+        val trimmed = text.trimStart()
+        return when {
+            trimmed.startsWith("{") || trimmed.startsWith("[") -> parseJson(text, fileName)
+            fileName.endsWith(".csv", true) || text.lineSequence().firstOrNull()?.contains("Track Name", true) == true -> parseCsv(text, fileName)
+            else -> listOfNotNull(parseText(text, fileName.substringBeforeLast(".").ifBlank { "Imported playlist" }))
+        }
+    }
+
+    private fun parseZip(bytes: ByteArray): List<ImportPlaylist> {
+        val out = mutableListOf<ImportPlaylist>()
+        val history = mutableListOf<ImportItem>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                val name = e.name.substringAfterLast("/")
+                if (!e.isDirectory && name.endsWith(".json", true)) {
+                    val content = zip.readBytes().toString(Charsets.UTF_8)
+                    when {
+                        name.contains("StreamingHistory", true) || name.contains("Streaming_History", true) ->
+                            history += historyItems(runCatching { json.parseToJsonElement(content) }.getOrNull())
+                        name.contains("Playlist", true) || name.contains("YourLibrary", true) ->
+                            out += parseJson(content, name)
+                    }
+                }
+            }
+        }
+        topPlayed(history)?.let { out += it }
+        return out
+    }
+
+    fun parseJson(text: String, fileName: String = ""): List<ImportPlaylist> {
+        val root = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: return emptyList()
+        val out = mutableListOf<ImportPlaylist>()
+        // Playlist1.json: {"playlists":[{"name":..,"items":[{"track":{"trackName":..,"artistName":..}}]}]}
+        root["playlists"].list().forEach { p ->
+            val items = p["items"].list().mapNotNull { it["track"].obj()?.let(::item) ?: item(it) }
+            if (items.isNotEmpty()) out += ImportPlaylist(p["name"].str() ?: "Spotify playlist", items)
+        }
+        // YourLibrary.json: {"tracks":[{"artist":..,"album":..,"track":..}]}
+        root["tracks"].list().mapNotNull(::item).takeIf { it.isNotEmpty() }?.let { out += ImportPlaylist("Liked Songs (from Spotify)", it) }
+        // Streaming history: [ {...}, {...} ]
+        if (root.arr() != null) topPlayed(historyItems(root))?.let { out += it }
+        return out
+    }
+
+    private fun historyItems(root: JsonElement?): List<ImportItem> = root.list().mapNotNull(::item)
+
+    private fun topPlayed(history: List<ImportItem>): ImportPlaylist? {
+        if (history.isEmpty()) return null
+        val top = history.groupingBy { it.title.lowercase() to it.artist.lowercase() }.eachCount()
+            .entries.sortedByDescending { it.value }.take(100)
+            .map { e -> history.first { (it.title.lowercase() to it.artist.lowercase()) == e.key } }
+        return ImportPlaylist("Most played on Spotify", top)
+    }
+
+    /** Accepts every field naming Spotify has used. */
+    private fun item(e: JsonElement): ImportItem? {
+        val o = e.obj() ?: return null
+        val title = (o["trackName"] ?: o["track"] ?: o["master_metadata_track_name"] ?: o["name"]).str() ?: return null
+        val artist = (o["artistName"] ?: o["artist"] ?: o["master_metadata_album_artist_name"]).str().orEmpty()
+        return ImportItem(title, artist)
+    }
+
+    fun parseCsv(text: String, fileName: String = ""): List<ImportPlaylist> {
+        val rows = text.lineSequence().filter { it.isNotBlank() }.map(::csvRow).toList()
+        if (rows.size < 2) return emptyList()
+        val header = rows[0].map { it.lowercase() }
+        val ti = header.indexOfFirst { it == "track name" || it == "title" || it == "name" || it == "song" }
+        val ai = header.indexOfFirst { it.startsWith("artist") }
+        if (ti < 0) return emptyList()
+        val items = rows.drop(1).mapNotNull { r ->
+            val t = r.getOrNull(ti)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            ImportItem(t, r.getOrNull(ai)?.split(",", ";")?.first()?.trim().orEmpty())
+        }
+        return listOf(ImportPlaylist(fileName.substringBeforeLast(".").ifBlank { "Imported playlist" }, items))
+    }
+
+    private fun csvRow(line: String): List<String> {
+        val out = mutableListOf<String>(); val sb = StringBuilder(); var q = false; var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                c == '"' && q && i + 1 < line.length && line[i + 1] == '"' -> { sb.append('"'); i++ }
+                c == '"' -> q = !q
+                c == ',' && !q -> { out += sb.toString(); sb.clear() }
+                else -> sb.append(c)
+            }
+            i++
+        }
+        out += sb.toString()
+        return out
+    }
+
+    /** One song per line: "Artist - Song" (also accepts "Song by Artist" or just "Song"). */
+    fun parseText(text: String, name: String): ImportPlaylist? {
+        val items = text.lines().map { it.trim().trimStart('-', '•', '*', ' ').replace(Regex("^\\d+[.)]\\s*"), "") }
+            .filter { it.isNotBlank() && !it.startsWith("http") }
+            .map { line ->
+                val dash = Regex("\\s[-–—]\\s").find(line)
+                when {
+                    dash != null -> ImportItem(line.substring(dash.range.last + 1).trim(), line.substring(0, dash.range.first).trim())
+                    " by " in line -> ImportItem(line.substringBeforeLast(" by ").trim(), line.substringAfterLast(" by ").trim())
+                    else -> ImportItem(line, "")
+                }
+            }
+        return if (items.isEmpty()) null else ImportPlaylist(name, items)
+    }
+}
+
+/** Finds the closest free & legal version of each imported song. */
+object SongMatcher {
+    fun normalize(s: String): String = s.lowercase()
+        .replace(Regex("\\(.*?\\)|\\[.*?]"), " ")
+        .replace(Regex("\\s[-–]\\s.*(remaster|version|edit|mix|live|mono|stereo).*"), " ")
+        .replace(Regex("\\b(feat|ft|featuring)\\.?\\b.*"), " ")
+        .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+        .replace(Regex("\\s+"), " ").trim()
+
+    /** Dice coefficient over word tokens: 1.0 = same words. */
+    fun similarity(a: String, b: String): Double {
+        val x = normalize(a).split(" ").filter { it.isNotBlank() }.toSet()
+        val y = normalize(b).split(" ").filter { it.isNotBlank() }.toSet()
+        if (x.isEmpty() || y.isEmpty()) return 0.0
+        return 2.0 * x.intersect(y).size / (x.size + y.size)
+    }
+
+    fun score(item: ImportItem, t: Track): Double {
+        val ts = similarity(item.title, t.title)
+        if (ts < 0.8) return 0.0
+        if (item.artist.isBlank()) return ts * 0.7
+        val asim = similarity(item.artist, t.artist)
+        if (asim < 0.5) return 0.0
+        return 0.65 * ts + 0.35 * asim
+    }
+
+    suspend fun match(item: ImportItem, catalogs: List<MusicCatalog>): Track? = coroutineScope {
+        val q = listOf(item.artist, item.title).filter { it.isNotBlank() }.joinToString(" ")
+        catalogs.map { c -> async { runCatching { c.searchTracks(q, 8) }.getOrDefault(emptyList()) } }
+            .awaitAll().flatten()
+            .map { it to score(item, it) }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
+    }
+
+    suspend fun matchAll(items: List<ImportItem>, catalogs: List<MusicCatalog>, onProgress: (Int) -> Unit): List<Pair<ImportItem, Track?>> =
+        coroutineScope {
+            val gate = Semaphore(3)
+            var done = 0
+            items.map { item ->
+                async {
+                    val r = gate.withPermit { item to match(item, catalogs) }
+                    synchronized(this@SongMatcher) { done++; onProgress(done) }
+                    r
+                }
+            }.awaitAll()
+        }
+}

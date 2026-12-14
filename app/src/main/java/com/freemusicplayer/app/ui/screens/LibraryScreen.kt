@@ -23,6 +23,9 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RssFeed
@@ -74,7 +77,7 @@ import com.freemusicplayer.app.ui.TrackRow
 import kotlinx.coroutines.launch
 
 private val TABS = listOf("playlists" to "Playlists", "liked" to "Liked songs", "downloads" to "Downloads",
-    "podcasts" to "Podcasts", "device" to "On this phone", "recent" to "Recently played")
+    "podcasts" to "Podcasts", "following" to "Artists", "device" to "On this phone", "recent" to "Recently played")
 
 @Composable
 fun LibraryScreen(initialTab: String?) {
@@ -93,6 +96,10 @@ fun LibraryScreen(initialTab: String?) {
                     DropdownMenuItem({ Text("New playlist") }, { menu = false; dialog = "playlist" }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) })
                     DropdownMenuItem({ Text("Add podcast by RSS URL") }, { menu = false; dialog = "rss" }, leadingIcon = { Icon(Icons.Default.RssFeed, null) })
                     DropdownMenuItem({ Text("Download from link") }, { menu = false; dialog = "link" }, leadingIcon = { Icon(Icons.Default.Link, null) })
+                    DropdownMenuItem({ Text("Import playlists (Spotify…)") }, { menu = false; ui.nav.navigate("import") },
+                        leadingIcon = { Icon(Icons.Default.FileDownload, null) })
+                    DropdownMenuItem({ Text("AI playlist") }, { menu = false; ui.nav.navigate("ai") },
+                        leadingIcon = { Icon(Icons.Default.AutoAwesome, null) })
                 }
             }
         }
@@ -106,6 +113,7 @@ fun LibraryScreen(initialTab: String?) {
             "podcasts" -> PodcastsTab { dialog = "rss" }
             "device" -> DeviceTab()
             "recent" -> RecentTab()
+            "following" -> FollowingTab()
         }
     }
 
@@ -319,3 +327,25 @@ private fun RecentTab() {
     }
 }
 
+
+@Composable
+private fun FollowingTab() {
+    val ui = LocalAppUi.current
+    val follows by ui.library.follows.collectAsState(emptyList())
+    if (follows.isEmpty()) {
+        EmptyState(Icons.Default.Person, "No artists yet", "Open an artist (tap their name on a song) and press Follow to hear about new songs.")
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(follows.size, key = { follows[it].artistKey }) { i ->
+            val f = follows[i]
+            androidx.compose.material3.ListItem(
+                modifier = Modifier.clickable { ui.openArtist(f.artistKey) },
+                leadingContent = { com.freemusicplayer.app.ui.Artwork(f.imageUrl, size = 52.dp, shape = androidx.compose.foundation.shape.CircleShape, fallback = Icons.Default.Person) },
+                headlineContent = { Text(f.name) },
+                supportingContent = { Text(f.artistKey.substringBefore(":").replaceFirstChar { it.uppercase() }) },
+                colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            )
+        }
+    }
+}

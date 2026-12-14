@@ -4,6 +4,8 @@ import android.util.Log
 import com.freemusicplayer.app.data.local.LibraryDao
 import com.freemusicplayer.app.data.local.toEntity
 import com.freemusicplayer.app.data.model.Collection
+import com.freemusicplayer.app.data.model.GENRES
+import com.freemusicplayer.app.data.model.Genre
 import com.freemusicplayer.app.data.model.Podcast
 import com.freemusicplayer.app.data.model.SearchResults
 import com.freemusicplayer.app.data.model.SourceResult
@@ -100,6 +102,11 @@ class CatalogRepository(private val dao: LibraryDao, private val settings: Setti
         } else safe(itunes.name) { itunes.top(20) }
 
     suspend fun collectionTracks(id: String): List<Track> = when {
+        id.startsWith("genre:") -> genreTracks(GENRES[id.removePrefix("genre:").toInt()])
+        id.startsWith("mix:genre:") -> genreTracks(genreFor(id.removePrefix("mix:genre:")), shuffled = true)
+        id.startsWith("mix:artist:") -> artistMix(id.removePrefix("mix:artist:"))
+        id.startsWith("mix:radio:") -> dao.track(id.removePrefix("mix:radio:"))?.toTrack()?.let { radio(it) }.orEmpty()
+        id == "new:all" -> newReleases().items
         id.startsWith("jamendo:") -> jamendo.collectionTracks(id)
         id.startsWith("audius:") -> audius.collectionTracks(id)
         id.startsWith("archive:") -> archive.collectionTracks(id)
@@ -111,6 +118,84 @@ class CatalogRepository(private val dao: LibraryDao, private val settings: Setti
         val f = RssParser.fetch(feedUrl)
         dao.upsertTracks(f.episodes.map { it.toEntity() })
         return f
+    }
+
+    // ---------------------------------- Discovery ----------------------------------
+    suspend fun newReleases(): SourceResult<Track> = supervisorScope {
+        val j = async { safe(jamendo.name) { if (jamendo.configured) jamendo.newReleases(25) else emptyList() } }
+        val c = async { safe(ccmixter.name) { ccmixter.newest(15) } }
+        val a = j.await(); val b = c.await()
+        SourceResult("New releases", interleave(listOf(a.items, b.items)), if (a.items.isEmpty() && b.items.isEmpty()) a.error ?: b.error else null)
+    }
+
+    suspend fun classical() = safe(archive.name) { archive.classical(12) }
+
+    fun genreFor(name: String): Genre = GENRES.firstOrNull {
+        it.jamendoTag.equals(name, true) || it.audiusGenre.equals(name, true) || it.title.equals(name, true)
+    } ?: Genre(name.replaceFirstChar { it.uppercase() }, name.lowercase().replace(" ", ""), name, 0xFF8B3DFF)
+
+    /** Jamendo tag + Audius genre, merged. */
+    suspend fun genreTracks(g: Genre, shuffled: Boolean = false): List<Track> = supervisorScope {
+        val j = async { safe(jamendo.name) { if (jamendo.configured) jamendo.byTag(g.jamendoTag, 40) else emptyList() } }
+        val a = async { safe(audius.name) { g.audiusGenre?.let { audius.byGenre(it, 40) }.orEmpty() } }
+        val l = listOf(j.await().items, a.await().items).map { if (shuffled) it.shuffled() else it }
+        val merged = interleave(l).distinctBy { it.mediaId }
+        if (merged.isEmpty()) throw java.io.IOException("No tracks found for ${g.title} right now")
+        merged
+    }
+
+    /** "Radio" from any song: similar tracks, same artist, same genre — no AI service needed. */
+    suspend fun radio(seed: Track): List<Track> = supervisorScope {
+        val jobs = mutableListOf<kotlinx.coroutines.Deferred<List<Track>>>()
+        val id = seed.mediaId.substringAfter(":")
+        if (seed.source == com.freemusicplayer.app.data.model.Source.JAMENDO && jamendo.configured)
+            jobs += async { safe(jamendo.name) { jamendo.similar(id, 30) }.items }
+        seed.artistId?.let { key -> jobs += async { safe("artist") { artistTracks(key) }.items.shuffled().take(10) } }
+        if (seed.genre.isNotBlank()) jobs += async { runCatching { genreTracks(genreFor(seed.genre), shuffled = true) }.getOrDefault(emptyList()) }
+        if (jobs.isEmpty() || (seed.genre.isBlank() && seed.artist.isNotBlank())) {
+            jobs += async { safe(audius.name) { audius.searchTracks(seed.artist.ifBlank { seed.title }, 20) }.items }
+            if (jamendo.configured) jobs += async { safe(jamendo.name) { jamendo.searchTracks(seed.artist.ifBlank { seed.title }, 20) }.items }
+        }
+        interleave(jobs.awaitAll()).distinctBy { it.mediaId }.filter { it.mediaId != seed.mediaId && !it.isLive }.take(60)
+    }
+
+    suspend fun artistTracks(key: String): List<Track> {
+        val (src, id) = key.split(":", limit = 2)
+        return when (src) { "jamendo" -> jamendo.artistTracks(id); "audius" -> audius.artistTracks(id); else -> emptyList() }
+    }
+
+    suspend fun artist(key: String): Pair<com.freemusicplayer.app.data.model.Artist?, List<Track>> = supervisorScope {
+        val (src, id) = key.split(":", limit = 2)
+        val info = async { runCatching { if (src == "jamendo") jamendo.artist(id) else audius.artist(id) }.getOrNull() }
+        val tracks = async { artistTracks(key) }
+        info.await() to tracks.await()
+    }
+
+    /** Daily mix around one artist: their tracks plus songs in the same style. */
+    private suspend fun artistMix(key: String): List<Track> {
+        val own = artistTracks(key)
+        val genre = own.groupingBy { it.genre }.eachCount().filterKeys { it.isNotBlank() }.maxByOrNull { it.value }?.key
+        val more = genre?.let { runCatching { genreTracks(genreFor(it), shuffled = true) }.getOrDefault(emptyList()) }.orEmpty()
+        return interleave(listOf(own.shuffled().take(15), more.filter { it.artistId != key }.take(30))).distinctBy { it.mediaId }
+    }
+
+    /** "Made for you": mixes from what you like and play most. Falls back to popular moods. */
+    suspend fun madeForYou(): List<Collection> {
+        val out = mutableListOf<Collection>()
+        dao.topArtists(3).forEach { a ->
+            val t = dao.anyTrackByArtist(a.name) ?: return@forEach
+            out += Collection("mix:artist:${a.name}", t.source, "${t.artist} Mix", "${t.artist} and similar artists", t.artworkUrl)
+        }
+        dao.topGenres(4).forEach { g ->
+            val genre = genreFor(g.name)
+            val art = dao.anyTrackByGenre(g.name)?.artworkUrl
+            out += Collection("mix:genre:${g.name}", com.freemusicplayer.app.data.model.Source.JAMENDO, "Your ${genre.title} Mix", "Based on what you play", art)
+        }
+        if (out.size < 3) listOf("chillout", "instrumental", "energetic", "pop").forEach { tag ->
+            val g = genreFor(tag)
+            if (out.none { it.id == "mix:genre:$tag" }) out += Collection("mix:genre:$tag", com.freemusicplayer.app.data.model.Source.JAMENDO, "${g.title} Mix", "A fresh mix every time", null)
+        }
+        return out.take(7)
     }
 
     /** Which sources are usable right now (shown in Settings → Sources). */

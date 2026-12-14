@@ -127,6 +127,12 @@ class AccountManager(private val context: Context, private val dao: LibraryDao, 
     }
     fun removeSubscription(feedUrl: String) = fire("unsub") { col("subscriptions")?.document(key(feedUrl))?.delete() }
 
+    fun pushFollow(f: com.freemusicplayer.app.data.local.FollowEntity) = fire("follow") {
+        col("follows")?.document(key(f.artistKey))?.set(mapOf("artistKey" to f.artistKey, "name" to f.name,
+            "imageUrl" to f.imageUrl, "followedAt" to f.followedAt))
+    }
+    fun removeFollow(artistKey: String) = fire("unfollow") { col("follows")?.document(key(artistKey))?.delete() }
+
     fun pushProgress(p: ProgressEntity, t: Track?) = fire("progress") {
         col("progress")?.document(key(p.mediaId))?.set(mapOf(
             "mediaId" to p.mediaId, "positionMs" to p.positionMs, "durationMs" to p.durationMs,
@@ -164,6 +170,13 @@ class AccountManager(private val context: Context, private val dao: LibraryDao, 
                     d.getString("title") ?: feed, d.getString("author").orEmpty(), d.getString("artworkUrl"),
                     d.getLong("subscribedAt") ?: System.currentTimeMillis(), 0, 0))
             }
+            // Followed artists
+            col("follows")?.get()?.await()?.documents?.forEach { d ->
+                val k = d.getString("artistKey") ?: return@forEach
+                if (dao.allFollows().none { it.artistKey == k }) dao.upsertFollow(com.freemusicplayer.app.data.local.FollowEntity(
+                    k, d.getString("name") ?: "Artist", d.getString("imageUrl"), d.getLong("followedAt") ?: System.currentTimeMillis(),
+                    System.currentTimeMillis()))
+            }
             // Podcast progress (latest update wins)
             col("progress")?.get()?.await()?.documents?.forEach { d ->
                 val id = d.getString("mediaId") ?: return@forEach
@@ -193,6 +206,7 @@ class AccountManager(private val context: Context, private val dao: LibraryDao, 
             pushPlaylist(p, ids.mapNotNull { map[it]?.toTrack() })
         }
         dao.allSubscriptions().forEach { pushSubscription(it) }
+        dao.allFollows().forEach { pushFollow(it) }
         val progress = dao.allProgress()
         val pt = dao.tracks(progress.map { it.mediaId }).associateBy { it.mediaId }
         progress.filter { pt[it.mediaId]?.kind == com.freemusicplayer.app.data.model.TrackKind.EPISODE }

@@ -23,6 +23,13 @@ data class AppSettings(
     val wifiOnlyDownloads: Boolean = false,
     val podcastCountry: String = "us",
     val lastNotifiedVersion: Long = 0,
+    val notifyReleases: Boolean = true,
+    val autoDownloadEpisodes: Boolean = false,
+    val geminiKey: String = "",
+    val geminiModel: String = "",          // auto-picked & cached
+    val eqEnabled: Boolean = false,
+    val eqPreset: Int = -1,                // -1 = custom levels
+    val eqLevels: List<Int> = emptyList(), // millibels per band
 )
 
 class SettingsStore(private val context: Context) {
@@ -36,6 +43,13 @@ class SettingsStore(private val context: Context) {
         val wifi = booleanPreferencesKey("wifi_only")
         val country = stringPreferencesKey("podcast_country")
         val lastVer = longPreferencesKey("last_notified_version")
+        val nRel = booleanPreferencesKey("notify_releases")
+        val autoEp = booleanPreferencesKey("auto_download_episodes")
+        val gKey = stringPreferencesKey("gemini_key")
+        val gModel = stringPreferencesKey("gemini_model")
+        val eqOn = booleanPreferencesKey("eq_enabled")
+        val eqPreset = androidx.datastore.preferences.core.intPreferencesKey("eq_preset")
+        val eqLevels = stringPreferencesKey("eq_levels")
     }
 
     val flow: Flow<AppSettings> = context.store.data.map { p: Preferences ->
@@ -49,6 +63,13 @@ class SettingsStore(private val context: Context) {
             wifiOnlyDownloads = p[K.wifi] ?: false,
             podcastCountry = p[K.country] ?: java.util.Locale.getDefault().country.lowercase().ifBlank { "us" },
             lastNotifiedVersion = p[K.lastVer] ?: 0,
+            notifyReleases = p[K.nRel] ?: true,
+            autoDownloadEpisodes = p[K.autoEp] ?: false,
+            geminiKey = p[K.gKey] ?: "",
+            geminiModel = p[K.gModel] ?: "",
+            eqEnabled = p[K.eqOn] ?: false,
+            eqPreset = p[K.eqPreset] ?: -1,
+            eqLevels = p[K.eqLevels]?.split(",")?.mapNotNull { it.trim().toIntOrNull() } ?: emptyList(),
         )
     }
 
@@ -63,4 +84,12 @@ class SettingsStore(private val context: Context) {
     suspend fun setWifiOnly(v: Boolean) = context.store.edit { it[K.wifi] = v }
     suspend fun setCountry(v: String) = context.store.edit { it[K.country] = v }
     suspend fun setLastNotifiedVersion(v: Long) = context.store.edit { it[K.lastVer] = v }
+    suspend fun setNotifyReleases(v: Boolean) = context.store.edit { it[K.nRel] = v }
+    suspend fun setAutoDownloadEpisodes(v: Boolean) = context.store.edit { it[K.autoEp] = v }
+    suspend fun setGeminiKey(v: String) = context.store.edit { it[K.gKey] = v.trim(); it.remove(K.gModel) }
+    suspend fun setGeminiModel(v: String) = context.store.edit { it[K.gModel] = v }
+    suspend fun setEqEnabled(v: Boolean) = context.store.edit { it[K.eqOn] = v }
+    suspend fun setEqPreset(preset: Int, levels: List<Int>) = context.store.edit {
+        it[K.eqPreset] = preset; it[K.eqLevels] = levels.joinToString(",")
+    }
 }

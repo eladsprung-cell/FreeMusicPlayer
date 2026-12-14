@@ -34,7 +34,9 @@ import java.util.concurrent.TimeUnit
 class PeriodicCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as FmpApp
-        checkEpisodes(app, notify = app.container.settings.current().notifyEpisodes)
+        val s = app.container.settings.current()
+        checkEpisodes(app, notify = s.notifyEpisodes, autoDownload = s.autoDownloadEpisodes)
+        checkArtists(app, notify = s.notifyReleases)
         checkUpdate(app)
         return Result.success()
     }
@@ -50,7 +52,7 @@ class PeriodicCheckWorker(context: Context, params: WorkerParameters) : Coroutin
         }
 
         /** Refreshes every subscribed feed; returns the number of new episodes found. */
-        suspend fun checkEpisodes(app: FmpApp, notify: Boolean): Int = coroutineScope {
+        suspend fun checkEpisodes(app: FmpApp, notify: Boolean, autoDownload: Boolean = false): Int = coroutineScope {
             val dao = app.container.db.dao()
             val limit = Semaphore(4)
             val results = dao.allSubscriptions().map { sub ->
@@ -72,6 +74,11 @@ class PeriodicCheckWorker(context: Context, params: WorkerParameters) : Coroutin
                     }
                 }
             }.awaitAll().filter { it.second.isNotEmpty() }
+            if (autoDownload) {
+                // Newest 3 per show, so a feed that suddenly lists 200 "new" episodes doesn't fill the phone.
+                val eps = results.flatMap { (_, fresh) -> fresh.sortedByDescending { it.publishedAt }.take(3) }
+                runCatching { app.container.downloads.download(eps) }
+            }
             if (notify && results.isNotEmpty()) {
                 val total = results.sumOf { it.second.size }
                 val text = results.take(5).joinToString("\n") { (s, eps) -> "${s.title}: ${eps.maxBy { it.publishedAt }.title}" }
@@ -79,6 +86,36 @@ class PeriodicCheckWorker(context: Context, params: WorkerParameters) : Coroutin
                     if (total == 1) "New episode" else "$total new episodes", text, "podcasts")
             }
             results.sumOf { it.second.size }
+        }
+
+        /** New songs from followed artists: saved for "New from artists you follow" and notified. */
+        suspend fun checkArtists(app: FmpApp, notify: Boolean): Int = coroutineScope {
+            val dao = app.container.db.dao()
+            val limit = Semaphore(3)
+            val found = dao.allFollows().map { f ->
+                async {
+                    limit.withPermit {
+                        try {
+                            val tracks = app.container.catalog.artistTracks(f.artistKey)
+                            dao.upsertTracks(tracks.map { it.toEntity() })
+                            val fresh = tracks.filter { it.publishedAt > f.lastReleaseAt }
+                            val newest = tracks.maxOfOrNull { it.publishedAt } ?: 0
+                            if (newest > f.lastReleaseAt) dao.upsertFollow(f.copy(lastReleaseAt = newest))
+                            // A first check after following only sets the baseline.
+                            if (f.lastReleaseAt == 0L) f to emptyList() else f to fresh
+                        } catch (e: Exception) {
+                            Log.w("Periodic", "artist ${f.artistKey} failed", e); f to emptyList()
+                        }
+                    }
+                }
+            }.awaitAll().filter { it.second.isNotEmpty() }
+            if (notify && found.isNotEmpty()) {
+                val total = found.sumOf { it.second.size }
+                val text = found.take(5).joinToString("\n") { (f, t) -> "${f.name}: ${t.maxBy { it.publishedAt }.title}" }
+                Notifications.post(app, Notifications.CH_RELEASES, 2003,
+                    if (total == 1) "New release" else "$total new releases", text, "home")
+            }
+            found.sumOf { it.second.size }
         }
 
         suspend fun checkUpdate(app: FmpApp) {

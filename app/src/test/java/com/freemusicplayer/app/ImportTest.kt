@@ -1,0 +1,77 @@
+package com.freemusicplayer.app
+
+import com.freemusicplayer.app.data.AiPlaylistMaker
+import com.freemusicplayer.app.data.ImportItem
+import com.freemusicplayer.app.data.SongMatcher
+import com.freemusicplayer.app.data.SpotifyImportParser
+import com.freemusicplayer.app.data.model.Source
+import com.freemusicplayer.app.data.model.Track
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class ImportTest {
+    private val playlistJson = """
+        {"playlists":[{"name":"Road trip","lastModifiedDate":"2025-01-01","items":[
+          {"track":{"trackName":"Night Owl","artistName":"Broke For Free","albumName":"x","trackUri":"spotify:track:1"},"episode":null},
+          {"track":null,"episode":{"episodeName":"ep"}},
+          {"track":{"trackName":"Monkeys Spinning Monkeys","artistName":"Kevin MacLeod"}}
+        ]}]}
+    """.trimIndent()
+
+    @Test fun spotifyPlaylistJson() {
+        val r = SpotifyImportParser.parse(playlistJson.toByteArray(), "Playlist1.json")
+        assertEquals(1, r.size)
+        assertEquals("Road trip", r[0].name)
+        assertEquals(listOf(ImportItem("Night Owl", "Broke For Free"), ImportItem("Monkeys Spinning Monkeys", "Kevin MacLeod")), r[0].items)
+    }
+
+    @Test fun spotifyZipWithLibraryAndHistory() {
+        val bytes = ByteArrayOutputStream().also { out ->
+            ZipOutputStream(out).use { z ->
+                z.putNextEntry(ZipEntry("Spotify Account Data/Playlist1.json")); z.write(playlistJson.toByteArray()); z.closeEntry()
+                z.putNextEntry(ZipEntry("Spotify Account Data/YourLibrary.json"))
+                z.write("""{"tracks":[{"artist":"Lobo Loco","album":"a","track":"Hidden Places"}]}""".toByteArray()); z.closeEntry()
+                z.putNextEntry(ZipEntry("Spotify Account Data/StreamingHistory_music_0.json"))
+                z.write("""[{"artistName":"A","trackName":"One","msPlayed":1},{"artistName":"A","trackName":"One","msPlayed":1},{"artistName":"B","trackName":"Two","msPlayed":1}]""".toByteArray())
+                z.closeEntry()
+            }
+        }.toByteArray()
+        val r = SpotifyImportParser.parse(bytes, "my_spotify_data.zip")
+        assertEquals(listOf("Road trip", "Liked Songs (from Spotify)", "Most played on Spotify"), r.map { it.name })
+        assertEquals(ImportItem("One", "A"), r[2].items.first())
+    }
+
+    @Test fun csvAndText() {
+        val csv = "Track URI,Track Name,Artist Name(s)\nx,\"Hello, World\",\"Someone, Other\"\ny,Song B,Band\n"
+        val c = SpotifyImportParser.parse(csv.toByteArray(), "mix.csv")
+        assertEquals("mix", c[0].name)
+        assertEquals(listOf(ImportItem("Hello, World", "Someone"), ImportItem("Song B", "Band")), c[0].items)
+
+        val t = SpotifyImportParser.parseText("1. Kevin MacLeod - Monkeys\nSunrise by Lobo Loco\n\nhttps://example.com\nJust a title", "x")!!
+        assertEquals(listOf(ImportItem("Monkeys", "Kevin MacLeod"), ImportItem("Sunrise", "Lobo Loco"), ImportItem("Just a title", "")), t.items)
+    }
+
+    @Test fun matcherScores() {
+        fun track(title: String, artist: String) = Track("audius:1", Source.AUDIUS, title, artist, streamUrl = "u")
+        val item = ImportItem("Night Owl (Remastered 2011)", "Broke For Free")
+        assertTrue(SongMatcher.score(item, track("Night Owl", "Broke For Free")) > 0.9)
+        assertEquals(0.0, SongMatcher.score(item, track("Day Owl Song", "Someone Else")), 0.0)
+    }
+
+    @Test fun aiPlanParsing() {
+        val answer = "Sure! ```json\n{\"title\":\"Rainy Day\",\"description\":\"Soft.\",\"tags\":[\"chillout\",\"piano\"]," +
+            "\"audius_genres\":[\"Ambient\"],\"searches\":[\"rain\",\"soft piano\"]}\n```"
+        val p = AiPlaylistMaker.parsePlan(answer)
+        assertNotNull(p)
+        assertEquals("Rainy Day", p!!.title)
+        assertEquals(listOf("chillout", "piano"), p.tags)
+        assertEquals(listOf("Ambient"), p.audiusGenres)
+        assertNull(AiPlaylistMaker.parsePlan("no json here"))
+    }
+}

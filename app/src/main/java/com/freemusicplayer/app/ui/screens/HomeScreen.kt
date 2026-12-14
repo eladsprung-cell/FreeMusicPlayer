@@ -1,6 +1,11 @@
 package com.freemusicplayer.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -61,6 +66,9 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     var ccmixter by mutableStateOf<SourceResult<Track>?>(null); private set
     var radio by mutableStateOf<SourceResult<Track>?>(null); private set
     var podcasts by mutableStateOf<SourceResult<Podcast>?>(null); private set
+    var newReleases by mutableStateOf<SourceResult<Track>?>(null); private set
+    var classical by mutableStateOf<SourceResult<Collection>?>(null); private set
+    var forYou by mutableStateOf<List<Collection>>(emptyList()); private set
     var refreshing by mutableStateOf(false); private set
 
     init { load() }
@@ -79,6 +87,9 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
                 async { ccmixter = cat.ccmixterPicks() },
                 async { radio = cat.topRadio() },
                 async { podcasts = cat.topPodcasts() },
+                async { newReleases = cat.newReleases() },
+                async { classical = cat.classical() },
+                async { forYou = runCatching { cat.madeForYou() }.getOrDefault(emptyList()) },
             )
             jobs.forEach { it.await() }
             refreshing = false
@@ -101,6 +112,7 @@ private fun HomeContent(vm: HomeViewModel) {
     val inProgress by ui.library.inProgress.collectAsState(emptyList())
     val newEpisodes by ui.library.latestEpisodes.collectAsState(emptyList())
     val playlists by ui.library.playlists.collectAsState(emptyList())
+    val followed by ui.library.followedReleases.collectAsState(emptyList())
 
     PullToRefreshBox(isRefreshing = vm.refreshing, onRefresh = { vm.load() }, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -113,6 +125,15 @@ private fun HomeContent(vm: HomeViewModel) {
                         Text(greeting(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         IconButton(onClick = { ui.nav.navigate("settings") }) { Icon(Icons.Default.Settings, "Settings") }
                     }
+                }
+            }
+            vm.trending?.items?.takeIf { it.size >= 3 }?.let { hero -> item(key = "hero") { HeroPager(hero.take(6)) } }
+            item(key = "shortcuts") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ShortcutCard("AI playlist", "Describe a mood, get a playlist", androidx.compose.material.icons.Icons.Default.AutoAwesome,
+                        Modifier.weight(1f)) { ui.nav.navigate("ai") }
+                    ShortcutCard("Import", "Bring playlists from Spotify", androidx.compose.material.icons.Icons.Default.FileDownload,
+                        Modifier.weight(1f)) { ui.nav.navigate("import") }
                 }
             }
             if (vm.allFailed) item {
@@ -131,11 +152,15 @@ private fun HomeContent(vm: HomeViewModel) {
                 SectionHeader("New from your podcasts", action = "All") { ui.nav.navigate("library?tab=podcasts") }
                 TrackCarousel(newEpisodes.take(15))
             }
+            if (vm.forYou.isNotEmpty()) item(key = "foryou") { SectionHeader("Made for you"); CollectionCarousel(vm.forYou) }
+            if (followed.isNotEmpty()) item(key = "followed") { SectionHeader("New from artists you follow"); TrackCarousel(followed) }
+            trackSection("New releases", vm.newReleases)
             trackSection("Trending on Audius", vm.trending)
             trackSection("Popular on Jamendo", vm.jamendo)
             collectionSection("New & popular albums", vm.jamendoAlbums)
             podcastSection("Top podcasts", vm.podcasts)
             collectionSection("Live concerts from the Internet Archive", vm.concerts)
+            collectionSection("Classical (public domain)", vm.classical)
             collectionSection("Trending playlists", vm.audiusPlaylists)
             trackSection("Creative Commons remixes (ccMixter)", vm.ccmixter)
             trackSection("Popular radio stations", vm.radio)
@@ -183,4 +208,42 @@ fun HomeScreen() {
     val c = containerVm()
     val vm: HomeViewModel = viewModel { HomeViewModel(c) }
     HomeContent(vm)
+}
+
+/** Big swipeable banner of trending songs at the top of Home. */
+@Composable
+private fun HeroPager(tracks: List<Track>) {
+    val ui = LocalAppUi.current
+    val pager = androidx.compose.foundation.pager.rememberPagerState { tracks.size }
+    androidx.compose.runtime.LaunchedEffect(pager) {
+        while (true) {
+            kotlinx.coroutines.delay(6_000)
+            if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % tracks.size)
+        }
+    }
+    androidx.compose.foundation.pager.HorizontalPager(pager, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 12.dp,
+        modifier = Modifier.padding(top = 8.dp)) { page ->
+        val t = tracks[page]
+        val color by com.freemusicplayer.app.ui.rememberArtColor(t.artworkUrl, MaterialTheme.colorScheme.secondaryContainer)
+        Box(Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(18.dp))
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(color, color.copy(alpha = 0.6f))))
+            .clickable { ui.play(tracks, page) }) {
+            Row(Modifier.fillMaxSize().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("TRENDING NOW", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f))
+                    Text(t.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2,
+                        color = androidx.compose.ui.graphics.Color.White, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(t.artist, style = MaterialTheme.typography.bodyMedium, maxLines = 1, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
+                    Spacer(Modifier.height(10.dp))
+                    androidx.compose.material3.Button(onClick = { ui.play(tracks, page) },
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color.White,
+                            contentColor = androidx.compose.ui.graphics.Color.Black)) {
+                        Icon(androidx.compose.material.icons.Icons.Default.PlayArrow, null); Spacer(Modifier.size(4.dp)); Text("Play")
+                    }
+                }
+                Spacer(Modifier.size(12.dp))
+                com.freemusicplayer.app.ui.Artwork(t.artworkUrl, size = 140.dp, shape = RoundedCornerShape(12.dp))
+            }
+        }
+    }
 }

@@ -19,6 +19,7 @@ object Notifications {
     const val CH_EPISODES = "episodes"
     const val CH_UPDATES = "updates"
     const val CH_ANNOUNCEMENTS = "announcements"
+    const val CH_RELEASES = "releases"
 
     const val EXTRA_OPEN = "open"   // deep-link target inside the app
 
@@ -29,6 +30,7 @@ object Notifications {
             NotificationChannel(CH_EPISODES, "New podcast episodes", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(CH_UPDATES, "App updates", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(CH_ANNOUNCEMENTS, "Announcements", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CH_RELEASES, "New releases from artists you follow", NotificationManager.IMPORTANCE_DEFAULT),
         ))
     }
 

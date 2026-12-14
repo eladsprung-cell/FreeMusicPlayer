@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
@@ -313,6 +315,12 @@ fun TrackActionsSheet() {
                     else ui.download(listOf(track))
                     close()
                 }
+            }
+            if (!track.isPodcast && !track.isLive) item {
+                SheetAction(Icons.Default.Radio, "Start radio") { close(); ui.startRadio(track) }
+            }
+            if (track.artistId != null) item {
+                SheetAction(Icons.Default.Person, "Go to artist") { close(); ui.openArtistOf(track) }
             }
             if (track.albumId != null) item {
                 SheetAction(Icons.Default.Album, if (track.isPodcast) "Go to podcast" else "Go to album") { close(); ui.openAlbumOf(track) }

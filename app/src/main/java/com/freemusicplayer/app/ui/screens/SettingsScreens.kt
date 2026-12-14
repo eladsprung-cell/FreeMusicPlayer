@@ -110,9 +110,31 @@ fun SettingsScreen(update: UpdateState) {
         SwitchRow("New podcast episodes", "Checked every few hours", s.notifyEpisodes) { ensureNotif(); ui.scope.launch { store.setNotifyEpisodes(it) } }
         SwitchRow("Finished downloads", checked = s.notifyDownloads) { ensureNotif(); ui.scope.launch { store.setNotifyDownloads(it) } }
         SwitchRow("Announcements", "News from the FreeMusicPlayer team", s.notifyAnnouncements) { ensureNotif(); ui.scope.launch { store.setNotifyAnnouncements(it) } }
+        SwitchRow("New songs from artists you follow", "Checked every few hours", s.notifyReleases) { ensureNotif(); ui.scope.launch { store.setNotifyReleases(it) } }
+
+        Header("Playback")
+        ListItem(
+            modifier = Modifier.clickable { ui.nav.navigate("equalizer") },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
+            headlineContent = { Text("Equalizer") },
+            supportingContent = { Text(if (s.eqEnabled) "On" else "Off") },
+        )
+        ListItem(
+            modifier = Modifier.clickable { ui.nav.navigate("import") },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
+            headlineContent = { Text("Import playlists") },
+            supportingContent = { Text("From your Spotify data file or a pasted list") },
+        )
+
+        Header("AI")
+        var device by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.freemusicplayer.app.data.OnDeviceAi.Status?>(null) }
+        var aiRefresh by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+        androidx.compose.runtime.LaunchedEffect(aiRefresh) { device = ui.container.ai.onDevice.status() }
+        com.freemusicplayer.app.ui.screens.AiSetupCard(device) { aiRefresh++ }
 
         Header("Downloads & storage")
         SwitchRow("Download only on Wi-Fi", checked = s.wifiOnlyDownloads) { ui.scope.launch { store.setWifiOnly(it) } }
+        SwitchRow("Auto-download new podcast episodes", "Newest 3 per show you're subscribed to", s.autoDownloadEpisodes) { ui.scope.launch { store.setAutoDownloadEpisodes(it) } }
         ListItem(
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
             headlineContent = { Text("Streaming cache") },

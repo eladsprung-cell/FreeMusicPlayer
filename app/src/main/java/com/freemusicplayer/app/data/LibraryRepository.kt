@@ -26,6 +26,16 @@ class LibraryRepository(private val dao: LibraryDao, private val account: Accoun
     val recent: Flow<List<Track>> = dao.recent().map { l -> l.map { it.toTrack() } }
     val progressMap: Flow<Map<String, ProgressEntity>> = dao.progressFlow().map { l -> l.associateBy { it.mediaId } }
 
+    val follows = dao.follows()
+    val followedReleases: Flow<List<Track>> = dao.followedReleases().map { l -> l.map { it.toTrack() } }
+    fun isFollowing(key: String) = dao.isFollowing(key)
+
+    suspend fun follow(a: com.freemusicplayer.app.data.model.Artist, latestReleaseAt: Long) {
+        val f = com.freemusicplayer.app.data.local.FollowEntity(a.key, a.name, a.imageUrl, System.currentTimeMillis(), latestReleaseAt)
+        dao.upsertFollow(f); account.pushFollow(f)
+    }
+    suspend fun unfollow(key: String) { dao.unfollow(key); account.removeFollow(key) }
+
     fun isLiked(id: String) = dao.isLiked(id)
     fun isSubscribed(feed: String) = dao.isSubscribed(feed)
     fun playlistTracks(id: String): Flow<List<Track>> = dao.playlistTracks(id).map { l -> l.map { it.toTrack() } }

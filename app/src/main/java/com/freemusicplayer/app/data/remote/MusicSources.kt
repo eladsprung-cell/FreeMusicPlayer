@@ -23,6 +23,12 @@ fun parseDurationMs(raw: String?): Long {
     } catch (_: NumberFormatException) { 0 }
 }
 
+/** Parses "2024-05-01" or an ISO timestamp's date part into epoch millis (0 if unknown). */
+fun parseDay(raw: String?): Long {
+    val d = raw?.take(10) ?: return 0
+    return try { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(d)?.time ?: 0 } catch (_: Exception) { 0 }
+}
+
 /** A music catalog. Every method may throw; the repository isolates failures per source. */
 interface MusicCatalog {
     val name: String
@@ -69,15 +75,43 @@ class JamendoCatalog : MusicCatalog {
             durationMs = (t["duration"].long() ?: 0) * 1000,
             downloadable = allowed && t["audiodownload"].str() != null,
             license = t["license_ccurl"].str(),
+            artistId = t["artist_id"].str()?.let { "jamendo:$it" },
+            genre = t["musicinfo"]["tags"]["genres"].list().firstOrNull().str().orEmpty(),
+            publishedAt = parseDay(t["releasedate"].str()),
         )
     }
 
+    private val trackParams = "audioformat=mp32&imagesize=300&include=musicinfo"
+
+    /** Tracks with a genre / mood tag (e.g. "rock", "chillout"). */
+    suspend fun byTag(tag: String, limit: Int = 30, order: String = "popularity_month") =
+        call("tracks", "limit=$limit&tags=${enc(tag)}&order=$order&$trackParams").mapNotNull { parseTrack(it) }
+
+    suspend fun newReleases(limit: Int = 20) =
+        call("tracks", "limit=$limit&order=releasedate_desc&$trackParams").mapNotNull { parseTrack(it) }
+
+    /** Jamendo's own "similar tracks" (used for song radio). */
+    suspend fun similar(trackId: String, limit: Int = 25) =
+        call("tracks/similar", "id=$trackId&limit=$limit&$trackParams").mapNotNull { parseTrack(it) }
+
+    suspend fun artistTracks(artistId: String, limit: Int = 50) =
+        call("tracks", "artist_id=$artistId&limit=$limit&order=releasedate_desc&$trackParams").mapNotNull { parseTrack(it) }
+
+    suspend fun artist(artistId: String): com.freemusicplayer.app.data.model.Artist? =
+        call("artists", "id=$artistId&imagesize=300").firstOrNull()?.let {
+            com.freemusicplayer.app.data.model.Artist("jamendo:$artistId", Source.JAMENDO, it["name"].str() ?: "Artist", it["image"].str())
+        }
+
+    /** Find tracks by artist name (used for mixes of artists from other sources). */
+    suspend fun byArtistName(name: String, limit: Int = 20) =
+        call("tracks", "artist_name=${enc(name)}&limit=$limit&order=popularity_total&$trackParams").mapNotNull { parseTrack(it) }
+
     override suspend fun searchTracks(query: String, limit: Int) =
-        call("tracks", "limit=$limit&search=${enc(query)}&audioformat=mp32&imagesize=300&order=relevance")
+        call("tracks", "limit=$limit&search=${enc(query)}&order=relevance&$trackParams")
             .mapNotNull { parseTrack(it) }
 
     override suspend fun featured(limit: Int) =
-        call("tracks", "limit=$limit&order=popularity_week&audioformat=mp32&imagesize=300")
+        call("tracks", "limit=$limit&order=popularity_week&$trackParams")
             .mapNotNull { parseTrack(it) }
 
     private fun parseAlbum(a: kotlinx.serialization.json.JsonElement) = a["id"].str()?.let { id ->
@@ -147,14 +181,29 @@ class AudiusCatalog : MusicCatalog {
             source = Source.AUDIUS,
             title = t["title"].str() ?: "Untitled",
             artist = t["user"]["name"].str().orEmpty(),
-            album = t["genre"].str().orEmpty(),
+            album = "Audius",
             artworkUrl = art(t["artwork"]),
             streamUrl = "$base/tracks/$id/stream?$auth",
             downloadUrl = if (downloadable) "$base/tracks/$id/download?$auth" else null,
             durationMs = (t["duration"].long() ?: 0) * 1000,
             downloadable = downloadable,
+            artistId = t["user"]["id"].str()?.let { "audius:$it" },
+            genre = t["genre"].str().orEmpty(),
+            publishedAt = parseDay(t["release_date"].str() ?: t["created_at"].str()),
         )
     }
+
+    suspend fun byGenre(genre: String, limit: Int = 30) =
+        data("tracks/trending", "genre=${enc(genre)}&time=month&limit=$limit").list().mapNotNull(::parseTrack).take(limit)
+
+    suspend fun artistTracks(userId: String, limit: Int = 50) =
+        data("users/$userId/tracks", "sort=date&limit=$limit").list().mapNotNull(::parseTrack)
+
+    suspend fun artist(userId: String): com.freemusicplayer.app.data.model.Artist? =
+        data("users/$userId").obj()?.let {
+            com.freemusicplayer.app.data.model.Artist("audius:$userId", Source.AUDIUS, it["name"].str() ?: it["handle"].str() ?: "Artist",
+                art(it["profile_picture"]), it["bio"].str().orEmpty())
+        }
 
     override suspend fun searchTracks(query: String, limit: Int) =
         data("tracks/search", "query=${enc(query)}&limit=$limit").list().mapNotNull(::parseTrack).take(limit)
@@ -213,6 +262,11 @@ class ArchiveCatalog : MusicCatalog {
 
     override suspend fun featuredCollections(limit: Int) =
         advancedSearch("collection:(etree) AND mediatype:(audio)", limit, "week desc")
+
+    /** Public-domain / Creative-Commons classical recordings (incl. Musopen). */
+    suspend fun classical(limit: Int = 12) = advancedSearch(
+        "mediatype:(audio) AND (collection:(musopen) OR (subject:(classical) AND " +
+            "(licenseurl:*publicdomain* OR licenseurl:*creativecommons.org*)))", limit)
 
     /** Search returns items, so as "tracks" we expand the top few items. */
     override suspend fun searchTracks(query: String, limit: Int): List<Track> = coroutineScope {
@@ -287,6 +341,8 @@ class CcMixterCatalog : MusicCatalog {
         query("search=${enc(query)}&search_type=all&limit=$limit&sort=rank")
 
     override suspend fun featured(limit: Int) = query("sort=rank&limit=$limit&sinced=60+days+ago")
+
+    suspend fun newest(limit: Int) = query("sort=date&limit=$limit")
 }
 
 // ------------------------------------------------------------------------------------------

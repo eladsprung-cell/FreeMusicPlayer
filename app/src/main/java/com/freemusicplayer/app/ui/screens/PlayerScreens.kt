@@ -63,6 +63,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,10 +90,12 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit) {
     val ui = LocalAppUi.current
     val t = state.current ?: return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(onClick = onOpen)) {
+    val tint by com.freemusicplayer.app.ui.rememberArtColor(t.artworkUrl, MaterialTheme.colorScheme.surfaceContainerHighest)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp))
+        .background(Brush.horizontalGradient(listOf(tint, androidx.compose.ui.graphics.lerp(tint, MaterialTheme.colorScheme.surfaceContainerHighest, 0.6f))))
+        .clickable(onClick = onOpen)) {
         Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(t.artworkUrl, size = 44.dp, shape = RoundedCornerShape(6.dp))
+            androidx.compose.animation.Crossfade(t.artworkUrl, label = "miniArt") { Artwork(it, size = 44.dp, shape = RoundedCornerShape(6.dp)) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
@@ -126,10 +134,23 @@ fun NowPlayingScreen() {
     var seekValue by remember { mutableFloatStateOf(0f) }
     var speedMenu by remember { mutableStateOf(false) }
     val podcastMode = t.isPodcast || t.durationMs > 20 * 60_000
+    val artColor by com.freemusicplayer.app.ui.rememberArtColor(t.artworkUrl, MaterialTheme.colorScheme.secondaryContainer)
+    val sleep by com.freemusicplayer.app.playback.SleepTimer.state.collectAsState()
+    var sleepMenu by remember { mutableStateOf(false) }
+    val artScale by androidx.compose.animation.core.animateFloatAsState(
+        if (state.isPlaying || state.isBuffering) 1f else 0.88f, androidx.compose.animation.core.spring(dampingRatio = 0.6f), label = "artScale")
 
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // Blurred cover behind everything (Android 12+), tinted with the cover's colour.
+    if (android.os.Build.VERSION.SDK_INT >= 31 && !t.artworkUrl.isNullOrBlank()) {
+        coil3.compose.AsyncImage(model = t.artworkUrl, contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().blur(60.dp).graphicsLayer { alpha = 0.55f })
+    }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(artColor.copy(alpha = 0.85f),
+        artColor.copy(alpha = 0.45f), MaterialTheme.colorScheme.background))))
     Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.secondaryContainer,
-            MaterialTheme.colorScheme.background))).navigationBarsPadding().padding(horizontal = 24.dp),
+        Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 24.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(top = 36.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { ui.nav.popBackStack() }) { Icon(Icons.Default.KeyboardArrowDown, "Close") }
@@ -141,8 +162,12 @@ fun NowPlayingScreen() {
             IconButton(onClick = { ui.menuTrack = t }) { Icon(Icons.Default.MoreVert, "More") }
         }
         Spacer(Modifier.weight(0.5f))
-        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-            Artwork(t.artworkUrl, modifier = Modifier.fillMaxWidth(), size = 340.dp, shape = RoundedCornerShape(14.dp))
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer { scaleX = artScale; scaleY = artScale }, contentAlignment = Alignment.Center) {
+            androidx.compose.animation.AnimatedContent(t.artworkUrl to t.mediaId, label = "art",
+                transitionSpec = { (androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.92f))
+                    .togetherWith(androidx.compose.animation.fadeOut()) }) { (url, _) ->
+                Artwork(url, modifier = Modifier.fillMaxWidth().shadow(24.dp, RoundedCornerShape(14.dp)), size = 340.dp, shape = RoundedCornerShape(14.dp))
+            }
         }
         Spacer(Modifier.weight(0.5f))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -151,7 +176,8 @@ fun NowPlayingScreen() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SourceBadge(t.source); Spacer(Modifier.width(6.dp))
                     Text(t.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable(enabled = t.artistId != null) { ui.openArtistOf(t) })
                 }
             }
             if (t.downloadable && t.source.canDownload) {
@@ -226,11 +252,39 @@ fun NowPlayingScreen() {
                     }
                 }
             }
+            Spacer(Modifier.width(4.dp))
+            Box {
+                IconButton(onClick = { sleepMenu = true }) {
+                    Icon(Icons.Default.Bedtime, "Sleep timer", tint = if (sleep != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                }
+                DropdownMenu(sleepMenu, { sleepMenu = false }) {
+                    val st = sleep
+                    if (st is com.freemusicplayer.app.playback.SleepTimer.State.At) {
+                        val left = ((st.endAtMillis - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) + 1
+                        DropdownMenuItem({ Text("Stops in about $left min", fontWeight = FontWeight.Bold) }, {}, enabled = false)
+                    }
+                    if (st is com.freemusicplayer.app.playback.SleepTimer.State.EndOfTrack)
+                        DropdownMenuItem({ Text("Stops at the end of this song", fontWeight = FontWeight.Bold) }, {}, enabled = false)
+                    listOf(5, 15, 30, 45, 60, 90).forEach { m ->
+                        DropdownMenuItem({ Text("$m minutes") }, {
+                            com.freemusicplayer.app.playback.SleepTimer.start(m); sleepMenu = false; ui.toast("Sleep timer: $m minutes")
+                        })
+                    }
+                    DropdownMenuItem({ Text("End of this song") }, {
+                        com.freemusicplayer.app.playback.SleepTimer.endOfTrack(); sleepMenu = false; ui.toast("Will stop after this song")
+                    })
+                    if (st != null) DropdownMenuItem({ Text("Turn off timer") }, {
+                        com.freemusicplayer.app.playback.SleepTimer.cancel(); sleepMenu = false; ui.toast("Sleep timer off")
+                    })
+                }
+            }
+            IconButton(onClick = { ui.nav.navigate("equalizer") }) { Icon(Icons.Default.GraphicEq, "Equalizer") }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { ui.nav.navigate("queue") }) {
                 Icon(Icons.AutoMirrored.Filled.QueueMusic, null); Spacer(Modifier.width(6.dp)); Text("Queue (${state.queue.size})")
             }
         }
+    }
     }
 }
 

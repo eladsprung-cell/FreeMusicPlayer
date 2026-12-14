@@ -92,6 +92,7 @@ fun FmpRoot(activity: MainActivity, container: AppContainer) {
                 "update" -> update.check(manual = true) { ui.toast(it) }
                 "downloads" -> nav.navigate("library?tab=downloads")
                 "podcasts" -> nav.navigate("library?tab=podcasts")
+                "home" -> nav.navigate("home") { launchSingleTop = true }
                 "now_playing" -> if (playerState.current != null) nav.navigate("now_playing")
             }
             activity.pendingOpen.value = null
@@ -138,6 +139,10 @@ fun FmpRoot(activity: MainActivity, container: AppContainer) {
                     composable("account") { AccountScreen(activity) }
                     composable("now_playing") { NowPlayingScreen() }
                     composable("queue") { QueueScreen() }
+                    composable("artist/{key}") { com.freemusicplayer.app.ui.screens.ArtistScreen(it.arguments!!.getString("key")!!) }
+                    composable("equalizer") { com.freemusicplayer.app.ui.screens.EqualizerScreen() }
+                    composable("ai") { com.freemusicplayer.app.ui.screens.AiPlaylistScreen() }
+                    composable("import") { com.freemusicplayer.app.ui.screens.ImportScreen() }
                     composable("playlist/{id}") { PlaylistScreen(it.arguments!!.getString("id")!!) }
                     composable("collection/{json}", arguments = listOf(navArgument("json") { type = NavType.StringType })) {
                         val c = Http.json.decodeFromString(Collection.serializer(), it.arguments!!.getString("json")!!)

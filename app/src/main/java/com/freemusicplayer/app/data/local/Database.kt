@@ -39,13 +39,27 @@ data class TrackEntity(
     val publishedAt: Long,
     val description: String,
     val license: String?,
+    @androidx.room.ColumnInfo(defaultValue = "NULL") val artistId: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "''") val genre: String = "",
 ) {
     fun toTrack() = Track(mediaId, source, title, artist, album, albumId, artworkUrl, streamUrl, downloadUrl,
-        durationMs, downloadable, kind, feedUrl, publishedAt, description, license)
+        durationMs, downloadable, kind, feedUrl, publishedAt, description, license, artistId, genre)
 }
 
 fun Track.toEntity() = TrackEntity(mediaId, source, title, artist, album, albumId, artworkUrl, streamUrl, downloadUrl,
-    durationMs, downloadable, kind, feedUrl, publishedAt, description, license)
+    durationMs, downloadable, kind, feedUrl, publishedAt, description, license, artistId, genre)
+
+/** An artist the user follows; [lastReleaseAt] detects new releases. */
+@Entity(tableName = "follows")
+data class FollowEntity(
+    @PrimaryKey val artistKey: String,
+    val name: String,
+    val imageUrl: String?,
+    val followedAt: Long,
+    val lastReleaseAt: Long,
+)
+
+data class NameCount(val name: String, val count: Int)
 
 @Entity(tableName = "playlists")
 data class PlaylistEntity(
@@ -176,6 +190,17 @@ interface LibraryDao {
               WHERE t.kind = 'EPISODE' ORDER BY t.publishedAt DESC LIMIT :limit""")
     fun latestEpisodes(limit: Int = 100): Flow<List<TrackEntity>>
 
+    @Query("SELECT * FROM tracks WHERE feedUrl = :feed AND kind = 'EPISODE' ORDER BY publishedAt DESC LIMIT :limit")
+    suspend fun episodesForFeed(feed: String, limit: Int = 100): List<TrackEntity>
+    @Query("SELECT t.* FROM likes l JOIN tracks t ON t.mediaId = l.mediaId ORDER BY l.likedAt DESC LIMIT :limit")
+    suspend fun likedList(limit: Int = 500): List<TrackEntity>
+    @Query("SELECT t.* FROM recent r JOIN tracks t ON t.mediaId = r.mediaId ORDER BY r.playedAt DESC LIMIT :limit")
+    suspend fun recentList(limit: Int = 50): List<TrackEntity>
+    @Query("SELECT t.* FROM downloads d JOIN tracks t ON t.mediaId = d.mediaId WHERE d.status = 'DONE' ORDER BY d.createdAt DESC")
+    suspend fun downloadedList(): List<TrackEntity>
+    @Query("SELECT t.* FROM playlist_items i JOIN tracks t ON t.mediaId = i.mediaId WHERE i.playlistId = :id ORDER BY i.position")
+    suspend fun playlistList(id: String): List<TrackEntity>
+
     // ---- progress / resume ----
     @Upsert suspend fun upsertProgress(p: ProgressEntity)
     @Query("SELECT * FROM progress WHERE mediaId = :id") suspend fun progress(id: String): ProgressEntity?
@@ -191,12 +216,39 @@ interface LibraryDao {
     fun recent(limit: Int = 50): Flow<List<TrackEntity>>
     @Query("DELETE FROM recent WHERE mediaId NOT IN (SELECT mediaId FROM recent ORDER BY playedAt DESC LIMIT 200)")
     suspend fun trimRecent()
+    @Query("SELECT t.* FROM recent r JOIN tracks t ON t.mediaId = r.mediaId WHERE t.kind = 'MUSIC' ORDER BY r.playedAt DESC LIMIT 1")
+    suspend fun lastPlayedMusic(): TrackEntity?
+
+    // ---- taste profile for "Made for you" mixes (likes count double) ----
+    @Query("""SELECT genre AS name, SUM(w) AS count FROM (
+                SELECT t.genre, 2 AS w FROM likes l JOIN tracks t ON t.mediaId = l.mediaId
+                UNION ALL SELECT t.genre, 1 AS w FROM recent r JOIN tracks t ON t.mediaId = r.mediaId)
+              WHERE genre != '' GROUP BY lower(genre) ORDER BY count DESC LIMIT :limit""")
+    suspend fun topGenres(limit: Int = 4): List<NameCount>
+    @Query("""SELECT artistId AS name, SUM(w) AS count FROM (
+                SELECT t.artistId, 2 AS w FROM likes l JOIN tracks t ON t.mediaId = l.mediaId
+                UNION ALL SELECT t.artistId, 1 AS w FROM recent r JOIN tracks t ON t.mediaId = r.mediaId)
+              WHERE artistId IS NOT NULL GROUP BY artistId ORDER BY count DESC LIMIT :limit""")
+    suspend fun topArtists(limit: Int = 4): List<NameCount>
+
+    @Query("SELECT * FROM tracks WHERE artistId = :key AND artworkUrl IS NOT NULL LIMIT 1") suspend fun anyTrackByArtist(key: String): TrackEntity?
+    @Query("SELECT * FROM tracks WHERE lower(genre) = lower(:g) AND artworkUrl IS NOT NULL ORDER BY RANDOM() LIMIT 1") suspend fun anyTrackByGenre(g: String): TrackEntity?
+
+    // ---- followed artists ----
+    @Upsert suspend fun upsertFollow(f: FollowEntity)
+    @Query("DELETE FROM follows WHERE artistKey = :key") suspend fun unfollow(key: String)
+    @Query("SELECT * FROM follows ORDER BY name COLLATE NOCASE") fun follows(): Flow<List<FollowEntity>>
+    @Query("SELECT * FROM follows") suspend fun allFollows(): List<FollowEntity>
+    @Query("SELECT EXISTS(SELECT 1 FROM follows WHERE artistKey = :key)") fun isFollowing(key: String): Flow<Boolean>
+    @Query("""SELECT t.* FROM tracks t JOIN follows f ON f.artistKey = t.artistId
+              WHERE t.publishedAt > 0 ORDER BY t.publishedAt DESC LIMIT :limit""")
+    fun followedReleases(limit: Int = 40): Flow<List<TrackEntity>>
 }
 
 @Database(
     entities = [TrackEntity::class, PlaylistEntity::class, PlaylistItemEntity::class, LikeEntity::class,
-        DownloadEntity::class, SubscriptionEntity::class, ProgressEntity::class, RecentEntity::class],
-    version = 1,
+        DownloadEntity::class, SubscriptionEntity::class, ProgressEntity::class, RecentEntity::class, FollowEntity::class],
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -205,6 +257,15 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context) =
-            Room.databaseBuilder(context, AppDatabase::class.java, "fmp.db").build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "fmp.db").addMigrations(MIGRATION_1_2).build()
+
+        /** v1 -> v2: artist ids + genres on tracks, followed artists. Keeps all existing data. */
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tracks ADD COLUMN artistId TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE tracks ADD COLUMN genre TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `follows` (`artistKey` TEXT NOT NULL, `name` TEXT NOT NULL, `imageUrl` TEXT, `followedAt` INTEGER NOT NULL, `lastReleaseAt` INTEGER NOT NULL, PRIMARY KEY(`artistKey`))")
+            }
+        }
     }
 }
