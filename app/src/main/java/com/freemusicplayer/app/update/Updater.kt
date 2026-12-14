@@ -28,8 +28,9 @@ data class UpdateInfo(
 )
 
 /**
- * In-app updates from GitHub Releases (free, public repo).
- * Release tag must be "v<major>.<minor>.<patch>" (e.g. v1.2.0) with the signed APK attached as an asset.
+ * In-app updates, two free channels in the public GitHub repo (the newest wins):
+ *  1. GitHub Releases: tag "v<major>.<minor>.<patch>" with the signed APK attached.
+ *  2. The repo itself: updates/latest.json + the APK in the updates/ folder of the main branch.
  */
 object Updater {
     val configured get() = BuildConfig.GITHUB_REPO.contains("/")
@@ -42,14 +43,34 @@ object Updater {
         return nums[0] * 10000L + nums[1] * 100L + nums[2]
     }
 
-    /** Returns info about a newer release, or null if the app is up to date. */
+    /** Returns info about a newer version, or null if the app is up to date. */
     suspend fun check(): UpdateInfo? {
         if (!configured) throw IOException("Update repo not configured (GITHUB_REPO in local.properties)")
+        val fromRelease = runCatching { checkRelease() }
+        val fromRepo = runCatching { checkRepo() }
+        val best = listOfNotNull(fromRelease.getOrNull(), fromRepo.getOrNull()).maxByOrNull { it.versionCode }
+        if (best != null) return best.takeIf { it.versionCode > BuildConfig.VERSION_CODE }
+        // Neither channel answered: report the error (but "no release yet" just means up to date).
+        val err = fromRepo.exceptionOrNull() ?: fromRelease.exceptionOrNull()
+        if (err != null && fromRepo.isFailure && fromRelease.isFailure && err.message?.contains("404") != true) throw err
+        return null
+    }
+
+    private suspend fun checkRepo(): UpdateInfo? {
+        val base = "https://raw.githubusercontent.com/${BuildConfig.GITHUB_REPO}/main/updates/"
+        val m = Http.getJson(base + "latest.json")
+        val name = m["versionName"].str() ?: return null
+        val code = codeFor(name) ?: return null
+        val apk = m["apk"].str() ?: return null
+        return UpdateInfo(name.removePrefix("v"), code, m["notes"].str() ?: "Bug fixes and improvements.",
+            base + Uri.encode(apk), m["size"].long() ?: 0, "https://github.com/${BuildConfig.GITHUB_REPO}")
+    }
+
+    private suspend fun checkRelease(): UpdateInfo? {
         val r = Http.getJson("https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest",
             mapOf("Accept" to "application/vnd.github+json"))
         val tag = r["tag_name"].str() ?: throw IOException("No release found")
         val code = codeFor(tag) ?: throw IOException("Release tag \"$tag\" isn't like v1.2.3")
-        if (code <= BuildConfig.VERSION_CODE) return null
         val apk = r["assets"].list().firstOrNull { it["name"].str()?.endsWith(".apk", true) == true }
             ?: throw IOException("Release $tag has no APK attached")
         return UpdateInfo(tag.removePrefix("v"), code, r["body"].str() ?: "Bug fixes and improvements.",

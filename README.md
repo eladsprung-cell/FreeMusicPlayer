@@ -55,7 +55,7 @@ served as `audio/*`.
 * Offline downloads of songs, albums, playlists and episodes through WorkManager. They continue in the background.
 * Optional sign-in (email/password with reset, or Google). Syncs playlists, likes, subscriptions and
   podcast positions through Firestore. Works fully without an account.
-* In-app updates from GitHub Releases: checks at launch plus a "Check for updates" button, shows what's new, downloads the APK and opens the installer.
+* In-app updates from GitHub Releases or the `updates/` folder of this repo (`latest.json` + APK): checks at launch plus a "Check for updates" button, shows what's new, downloads the APK and opens the installer.
 * Notifications: FCM announcements, plus local notifications for app updates, new episodes, finished downloads and new songs from followed artists, each with its own switch in Settings.
 * Discovery without any AI service: "Made for you" mixes from what you play, radio from any song, artist pages with Follow,
   new releases, genre and mood browsing, classical public-domain recordings.

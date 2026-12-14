@@ -244,7 +244,13 @@ git commit -m "Version 1.0.1"
 git push
 ```
 
-6. On GitHub open your repo, click **Releases → Draft a new release**.
+6. Publish it in ONE of these two ways (the app checks both and installs whichever version is newer):
+
+   **Way A (simplest): the `updates` folder.** Copy the APK over `updates/FreeMusicPlayer.apk`, and in
+   `updates/latest.json` change `versionName` to the new version (e.g. `"1.0.1"`), `size` to the file size in
+   bytes, and `notes` to what's new. Commit and push both files. Done.
+
+   **Way B: a GitHub Release.** On GitHub open your repo, click **Releases → Draft a new release**.
    * **Choose a tag:** type `v1.0.1` (a lowercase `v` plus exactly the same version) and click "Create new tag".
    * **Title:** `FreeMusicPlayer 1.0.1`
    * **Description:** what's new. The app shows this text to users in the update dialog.
