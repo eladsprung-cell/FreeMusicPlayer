@@ -142,6 +142,7 @@ fun FmpRoot(activity: MainActivity, container: AppContainer) {
                     composable("artist/{key}") { com.freemusicplayer.app.ui.screens.ArtistScreen(it.arguments!!.getString("key")!!) }
                     composable("equalizer") { com.freemusicplayer.app.ui.screens.EqualizerScreen() }
                     composable("ai") { com.freemusicplayer.app.ui.screens.AiPlaylistScreen() }
+                    composable("chat") { com.freemusicplayer.app.ui.screens.ChatScreen() }
                     composable("import") { com.freemusicplayer.app.ui.screens.ImportScreen() }
                     composable("playlist/{id}") { PlaylistScreen(it.arguments!!.getString("id")!!) }
                     composable("collection/{json}", arguments = listOf(navArgument("json") { type = NavType.StringType })) {

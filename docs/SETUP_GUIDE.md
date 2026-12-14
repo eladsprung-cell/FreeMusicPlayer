@@ -300,7 +300,7 @@ Two ways work:
 **Quick: a share link.** In Spotify open a *public* playlist or album → **Share → Copy link**, then in the app
 go to **Library → + → Import playlists**, paste it and tap **Read songs from this Spotify link**
 (or share the link straight from Spotify to FreeMusicPlayer). This reads Spotify's public embed page,
-which Spotify's terms of use don't allow; you chose to enable it. It reads up to about 100 songs,
+which Spotify's terms of use don't allow; you chose to enable it. Spotify's page shows the first 100 songs; the app then asks for the rest page by page. If Spotify refuses, the app says so: use the data file below for those,
 and may stop working if Spotify changes its page.
 
 **Complete: your data file** (all playlists, Liked Songs and most-played):

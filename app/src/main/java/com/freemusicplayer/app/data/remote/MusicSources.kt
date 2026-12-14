@@ -328,7 +328,7 @@ class CcMixterCatalog : MusicCatalog {
                 title = u["upload_name"].str() ?: "Untitled",
                 artist = u["user_real_name"].str() ?: u["user_name"].str().orEmpty(),
                 album = "ccMixter",
-                artworkUrl = u["user_avatar_url"].str(),
+                artworkUrl = u["user_avatar_url"].str()?.takeIf { "default" !in it }?.replace("http://", "https://"),
                 streamUrl = url,
                 downloadUrl = url,
                 durationMs = parseDurationMs(file["file_format_info"]["ps"].str()),

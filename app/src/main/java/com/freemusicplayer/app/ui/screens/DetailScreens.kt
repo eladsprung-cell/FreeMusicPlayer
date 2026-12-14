@@ -93,7 +93,7 @@ fun DetailHeader(title: String, subtitle: String, art: String?, source: Source?,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(8.dp))
-        Artwork(art, size = 200.dp, shape = RoundedCornerShape(12.dp))
+        Artwork(art, size = 200.dp, shape = RoundedCornerShape(12.dp), seed = title)
         Spacer(Modifier.height(14.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))

@@ -134,6 +134,19 @@ class CatalogRepository(private val dao: LibraryDao, private val settings: Setti
         it.jamendoTag.equals(name, true) || it.audiusGenre.equals(name, true) || it.title.equals(name, true)
     } ?: Genre(name.replaceFirstChar { it.uppercase() }, name.lowercase().replace(" ", ""), name, 0xFF8B3DFF)
 
+    private val genreCovers = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** A real cover picture for a genre tile: a song you played in it, else a popular song in it. */
+    suspend fun genreCover(g: Genre): String? {
+        genreCovers[g.title]?.let { return it }
+        val url = dao.anyTrackByGenre(g.audiusGenre ?: g.title)?.artworkUrl
+            ?: dao.anyTrackByGenre(g.jamendoTag)?.artworkUrl
+            ?: runCatching { g.audiusGenre?.let { audius.byGenre(it, 10) }?.firstNotNullOfOrNull { it.artworkUrl } }.getOrNull()
+            ?: runCatching { if (jamendo.configured) jamendo.byTag(g.jamendoTag, 5).firstNotNullOfOrNull { it.artworkUrl } else null }.getOrNull()
+        if (url != null) genreCovers[g.title] = url
+        return url
+    }
+
     /** Jamendo tag + Audius genre, merged. */
     suspend fun genreTracks(g: Genre, shuffled: Boolean = false): List<Track> = supervisorScope {
         val j = async { safe(jamendo.name) { if (jamendo.configured) jamendo.byTag(g.jamendoTag, 40) else emptyList() } }

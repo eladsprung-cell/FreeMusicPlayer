@@ -19,7 +19,7 @@ import java.util.zip.ZipInputStream
 
 /** A song name + artist read from the user's own Spotify data (no Spotify API involved). */
 data class ImportItem(val title: String, val artist: String)
-data class ImportPlaylist(val name: String, val items: List<ImportItem>)
+data class ImportPlaylist(val name: String, val items: List<ImportItem>, val note: String? = null)
 
 /**
  * Reads playlists from:
@@ -217,11 +217,44 @@ object SpotifyLink {
         }
         val (type, id) = target
         val html = com.freemusicplayer.app.data.remote.Http.getText(
-            "https://open.spotify.com/embed/$type/$id",
-            mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"),
-        )
-        return parseEmbed(html) ?: throw java.io.IOException("Couldn't read the songs from that link. Is the playlist public?")
+            "https://open.spotify.com/embed/$type/$id", mapOf("User-Agent" to BROWSER_UA))
+        val first = parseEmbed(html) ?: throw java.io.IOException("Couldn't read the songs from that link. Is the playlist public?")
+        if (first.items.size < EMBED_LIMIT) return first
+        // The embed page stops at 100 songs: load the rest page by page with the page's own anonymous token.
+        val token = embedToken(html)
+        val more = mutableListOf<ImportItem>()
+        var ok = token != null
+        if (token != null) {
+            var offset = first.items.size
+            while (offset < 10_000) {
+                val page = runCatching {
+                    com.freemusicplayer.app.data.remote.Http.getJson(
+                        if (type == "album") "https://api.spotify.com/v1/albums/$id/tracks?offset=$offset&limit=50"
+                        else "https://api.spotify.com/v1/playlists/$id/tracks?offset=$offset&limit=100&fields=items(track(name,artists(name))),next",
+                        mapOf("Authorization" to "Bearer $token", "User-Agent" to BROWSER_UA))
+                }.getOrElse { ok = false; null } ?: break
+                val items = page["items"].list().mapNotNull { e ->
+                    val t = e["track"].obj() ?: e.obj()
+                    val title = t["name"].str()?.trim().orEmpty()
+                    if (title.isBlank()) null else ImportItem(title, t["artists"].list().firstOrNull()["name"].str().orEmpty())
+                }
+                more += items
+                if (items.isEmpty() || page["next"].str() == null) break
+                offset += items.size
+            }
+        }
+        val all = (first.items + more)
+        val note = if (!ok && more.isEmpty()) "Spotify only shares the first ${first.items.size} songs of a playlist through a link. " +
+            "To get every song, import your Spotify data file (option 1)." else null
+        return first.copy(items = all, note = note)
     }
+
+    private const val EMBED_LIMIT = 100
+    private const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
+
+    /** The anonymous token Spotify's embed page uses for itself. */
+    fun embedToken(html: String): String? =
+        Regex(""""accessToken"\s*:\s*"([^"]{20,})"""").find(html)?.groupValues?.get(1)
 
     /** Parses the JSON Spotify puts in its embed page (__NEXT_DATA__). */
     fun parseEmbed(html: String): ImportPlaylist? {

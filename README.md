@@ -59,6 +59,8 @@ served as `audio/*`.
 * Notifications: FCM announcements, plus local notifications for app updates, new episodes, finished downloads and new songs from followed artists, each with its own switch in Settings.
 * Discovery without any AI service: "Made for you" mixes from what you play, radio from any song, artist pages with Follow,
   new releases, genre and mood browsing, classical public-domain recordings.
+* "Ask about music" chat (Gemini, with Google Search grounding when the free quota allows; on-device Gemini Nano
+  for text when there is no key) and sing/hum-to-identify (a short microphone recording sent to Gemini).
 * AI playlists: on-device Gemini Nano (ML Kit GenAI) on supported phones, otherwise the user's own free Gemini API key.
   The AI only plans genres and search terms; songs always come from the free sources above.
 * Import playlists from a Spotify share link (song names read from Spotify's public embed page; against

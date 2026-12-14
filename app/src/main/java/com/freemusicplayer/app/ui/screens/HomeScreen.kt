@@ -1,5 +1,6 @@
 package com.freemusicplayer.app.ui.screens
 
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -132,6 +133,8 @@ private fun HomeContent(vm: HomeViewModel) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ShortcutCard("AI playlist", "Describe a mood, get a playlist", androidx.compose.material.icons.Icons.Default.AutoAwesome,
                         Modifier.weight(1f)) { ui.nav.navigate("ai") }
+                    ShortcutCard("Ask AI", "Song facts, or sing to identify", androidx.compose.material.icons.Icons.AutoMirrored.Filled.Chat,
+                        Modifier.weight(1f)) { ui.nav.navigate("chat") }
                     ShortcutCard("Import", "Bring playlists from Spotify", androidx.compose.material.icons.Icons.Default.FileDownload,
                         Modifier.weight(1f)) { ui.nav.navigate("import") }
                 }
@@ -158,7 +161,7 @@ private fun HomeContent(vm: HomeViewModel) {
             trackSection("Trending on Audius", vm.trending)
             trackSection("Popular on Jamendo", vm.jamendo)
             collectionSection("New & popular albums", vm.jamendoAlbums)
-            podcastSection("Top podcasts", vm.podcasts)
+            podcastSection("Top podcasts", vm.podcasts) { vm.load() }
             collectionSection("Live concerts from the Internet Archive", vm.concerts)
             collectionSection("Classical (public domain)", vm.classical)
             collectionSection("Trending playlists", vm.audiusPlaylists)
@@ -181,10 +184,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.collectionSection(tit
     else if (r.error != null) item { SectionHeader(title); NoticeCard("${r.source} is unavailable right now (${r.error}).") }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.podcastSection(title: String, r: SourceResult<Podcast>?) {
+private fun androidx.compose.foundation.lazy.LazyListScope.podcastSection(title: String, r: SourceResult<Podcast>?, retry: () -> Unit = {}) {
     if (r == null) { item { SectionHeader(title); LoadingRow() }; return }
     if (r.items.isNotEmpty()) item(key = title) { SectionHeader(title); PodcastCarousel(r.items) }
-    else if (r.error != null) item { SectionHeader(title); NoticeCard("Podcast directory unavailable (${r.error}).") }
+    else if (r.error != null) item { SectionHeader(title); NoticeCard("Couldn't load the podcast charts right now (${r.error}). Search still finds podcasts.",
+        action = "Retry", onAction = retry) }
 }
 
 @Composable
@@ -242,7 +246,7 @@ private fun HeroPager(tracks: List<Track>) {
                     }
                 }
                 Spacer(Modifier.size(12.dp))
-                com.freemusicplayer.app.ui.Artwork(t.artworkUrl, size = 140.dp, shape = RoundedCornerShape(12.dp))
+                com.freemusicplayer.app.ui.Artwork(t.artworkUrl, size = 140.dp, shape = RoundedCornerShape(12.dp), seed = t.title)
             }
         }
     }

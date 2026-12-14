@@ -71,16 +71,42 @@ class ItunesDirectory(private val country: suspend () -> String) : PodcastDirect
     }
 
     override suspend fun search(query: String, limit: Int) =
-        Http.getJson("https://itunes.apple.com/search?media=podcast&entity=podcast&limit=$limit&term=${Uri.encode(query)}")["results"]
+        Http.getJson(searchUrl(query, limit), APPLE)["results"]
             .list().mapNotNull(::parse)
 
+    /**
+     * Apple's top-podcast chart. Apple sometimes refuses (HTTP 403 when busy, or no chart for a
+     * country), so this falls back to the US chart and then to popular-topic searches.
+     */
     override suspend fun top(limit: Int): List<Podcast> {
-        val cc = country()
-        val ids = Http.getJson("https://rss.marketingtools.apple.com/api/v2/$cc/podcasts/top/$limit/podcasts.json")["feed"]["results"]
-            .list().mapNotNull { it["id"].str() }
-        if (ids.isEmpty()) return emptyList()
-        return Http.getJson("https://itunes.apple.com/lookup?id=${ids.joinToString(",")}&entity=podcast")["results"]
-            .list().mapNotNull(::parse)
+        var last: Exception? = null
+        for (cc in listOf(country(), "us").distinct()) {
+            try {
+                val ids = Http.getJson("https://rss.marketingtools.apple.com/api/v2/$cc/podcasts/top/$limit/podcasts.json", APPLE)["feed"]["results"]
+                    .list().mapNotNull { it["id"].str() }
+                if (ids.isEmpty()) continue
+                val found = Http.getJson("https://itunes.apple.com/lookup?id=${ids.joinToString(",")}&entity=podcast", APPLE)["results"]
+                    .list().mapNotNull(::parse)
+                if (found.isNotEmpty()) return found
+            } catch (e: Exception) { last = e }
+        }
+        // Fallback: well-known topics; Apple's search ranks popular shows first.
+        val topics = listOf("news", "comedy", "true crime", "music", "history", "science", "technology", "sports")
+        val out = mutableListOf<Podcast>()
+        for (t in topics) {
+            try { out += Http.getJson(searchUrl(t, 4), APPLE)["results"].list().mapNotNull(::parse) } catch (e: Exception) { last = e }
+            if (out.size >= limit) break
+        }
+        if (out.isEmpty()) throw last ?: java.io.IOException("No podcasts found")
+        return out.distinctBy { it.feedUrl }.take(limit)
+    }
+
+    private fun searchUrl(q: String, limit: Int) = "https://itunes.apple.com/search?media=podcast&entity=podcast&limit=$limit&term=${Uri.encode(q)}"
+
+    companion object {
+        /** Apple's servers sometimes reject unknown app user agents. */
+        private val APPLE = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36",
+            "Accept" to "application/json")
     }
 }
 

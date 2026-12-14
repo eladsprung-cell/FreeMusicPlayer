@@ -1,6 +1,6 @@
 {
-  "versionName": "1.1.0",
+  "versionName": "1.2.0",
   "apk": "FreeMusicPlayer.apk",
-  "size": 5921259,
-  "notes": "- AI playlists: describe a mood and get a playlist. Uses your phone's built-in AI (Gemini Nano) on supported phones, or a free Gemini key.\n- Import playlists from a Spotify share link, your Spotify data file, a CSV or a pasted list.\n- Made for you mixes, song radio, artist pages with Follow, and new-release notifications.\n- New releases, classical (public domain) and browse by genre and mood.\n- New look: colors from the cover art, blurred Now Playing background, Home banner.\n- Sleep timer, equalizer, home-screen widget and Android Auto.\n- Option to auto-download new podcast episodes."
+  "size": 5986823,
+  "notes": "- Ask about music: an AI chat for song facts (who wrote or sang it, when it came out, and more). Tap the microphone and sing or hum to find out which song it is (needs a free Gemini key).\n- Genre and mood tiles now have pictures.\n- Songs, playlists and podcasts without a cover get their own colourful cover.\n- Top podcasts: fixed the \"HTTP 403\" error, with a Retry button.\n- Spotify links now import playlists longer than 100 songs.\n- \"Ask AI about this\" in every song's menu."
 }

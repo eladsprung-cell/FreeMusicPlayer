@@ -31,6 +31,14 @@ class AppUi(
     var addToPlaylist by mutableStateOf<List<Track>?>(null)
     /** Text (e.g. a Spotify link shared into the app) to prefill the Import screen with. */
     var pendingImport by mutableStateOf<String?>(null)
+    /** Question to send when the music chat opens. */
+    var pendingChat by mutableStateOf<String?>(null)
+
+    fun askAbout(t: Track) {
+        pendingChat = "Tell me about the song \"${t.title}\"" + (if (t.artist.isNotBlank()) " by ${t.artist}" else "") +
+            ": who made it, when it was released and anything interesting about it."
+        nav.navigate("chat")
+    }
 
     fun toast(msg: String) { scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg) } }
 

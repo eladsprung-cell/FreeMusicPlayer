@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Download
@@ -79,9 +80,10 @@ val LocalNowPlayingId = compositionLocalOf<String?> { null }
 
 @Composable
 fun Artwork(url: String?, modifier: Modifier = Modifier, size: Dp = 52.dp, shape: Shape = RoundedCornerShape(8.dp),
-            fallback: ImageVector = Icons.Default.MusicNote) {
+            fallback: ImageVector = Icons.Default.MusicNote, seed: String? = null) {
     val placeholder: @Composable () -> Unit = {
-        Box(Modifier.fillMaxSize().background(BrandGradient), contentAlignment = Alignment.Center) {
+        if (!seed.isNullOrBlank()) GeneratedCover(seed, fallback)
+        else Box(Modifier.fillMaxSize().background(BrandGradient), contentAlignment = Alignment.Center) {
             Icon(fallback, null, tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f), modifier = Modifier.size(size / 2.2f))
         }
     }
@@ -118,7 +120,7 @@ fun TrackRow(
     ) {
         if (showArt) {
             Box {
-                Artwork(track.artworkUrl, size = 50.dp)
+                Artwork(track.artworkUrl, size = 50.dp, seed = track.title)
                 if (playing) Box(Modifier.size(50.dp).clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.GraphicEq, null, tint = MaterialTheme.colorScheme.primary)
@@ -161,7 +163,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
 fun CardItem(title: String, subtitle: String, art: String?, source: Source?, onClick: () -> Unit,
              circle: Boolean = false, fallback: ImageVector = Icons.Default.Album) {
     Column(Modifier.width(144.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(4.dp)) {
-        Artwork(art, size = 136.dp, shape = if (circle) CircleShape else RoundedCornerShape(10.dp), fallback = fallback)
+        Artwork(art, size = 136.dp, shape = if (circle) CircleShape else RoundedCornerShape(10.dp), fallback = fallback, seed = title)
         Spacer(Modifier.height(6.dp))
         Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -205,7 +207,7 @@ fun CollectionRow(c: Collection, onClick: () -> Unit) {
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-        leadingContent = { Artwork(c.artworkUrl, size = 50.dp, fallback = Icons.Default.Album) },
+        leadingContent = { Artwork(c.artworkUrl, size = 50.dp, fallback = Icons.Default.Album, seed = c.title) },
         headlineContent = { Text(c.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -221,7 +223,7 @@ fun PodcastRow(p: Podcast, onClick: () -> Unit, badge: String? = null) {
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-        leadingContent = { Artwork(p.artworkUrl, size = 50.dp) },
+        leadingContent = { Artwork(p.artworkUrl, size = 50.dp, seed = p.title) },
         headlineContent = { Text(p.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -289,7 +291,7 @@ fun TrackActionsSheet() {
     val close = { ui.menuTrack = null }
     ModalBottomSheet(onDismissRequest = close) {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(track.artworkUrl, size = 56.dp)
+            Artwork(track.artworkUrl, size = 56.dp, seed = track.title)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -315,6 +317,9 @@ fun TrackActionsSheet() {
                     else ui.download(listOf(track))
                     close()
                 }
+            }
+            if (!track.isLive) item {
+                SheetAction(Icons.Default.AutoAwesome, "Ask AI about this") { close(); ui.askAbout(track) }
             }
             if (!track.isPodcast && !track.isLive) item {
                 SheetAction(Icons.Default.Radio, "Start radio") { close(); ui.startRadio(track) }
@@ -366,7 +371,7 @@ fun AddToPlaylistDialog() {
                             ui.scope.launch { ui.library.addToPlaylist(p.id, tracks); ui.toast("Added to \"${p.name}\"") }
                             ui.addToPlaylist = null
                         },
-                        leadingContent = { Artwork(p.artworkUrl, size = 40.dp) },
+                        leadingContent = { Artwork(p.artworkUrl, size = 40.dp, seed = p.name) },
                         headlineContent = { Text(p.name) },
                         supportingContent = { Text("${p.count} items") },
                         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),

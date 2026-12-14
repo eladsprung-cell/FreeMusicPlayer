@@ -5,6 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.filled.*
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -144,7 +149,7 @@ fun SearchScreen() {
 private fun GenreGrid() {
     val ui = LocalAppUi.current
     androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-        androidx.compose.foundation.lazy.grid.GridCells.Adaptive(160.dp),
+        androidx.compose.foundation.lazy.grid.GridCells.Fixed(2),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -153,21 +158,59 @@ private fun GenreGrid() {
         }
         items(com.freemusicplayer.app.data.model.GENRES.size) { i ->
             val g = com.freemusicplayer.app.data.model.GENRES[i]
-            val c = androidx.compose.ui.graphics.Color(g.color)
-            androidx.compose.foundation.layout.Box(
-                Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(12.dp))
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c, c.copy(alpha = 0.55f))))
-                    .clickable { ui.openCollection(com.freemusicplayer.app.data.model.Collection("genre:$i",
-                        com.freemusicplayer.app.data.model.Source.JAMENDO, g.title, "Jamendo + Audius")) }
-                    .padding(12.dp),
-            ) {
-                Text(g.title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    color = androidx.compose.ui.graphics.Color.White)
+            GenreTile(g) {
+                ui.openCollection(com.freemusicplayer.app.data.model.Collection("genre:$i",
+                    com.freemusicplayer.app.data.model.Source.JAMENDO, g.title, "Jamendo + Audius", genreCoverCache[g.title]))
             }
         }
         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
             Text("Search merges Jamendo, Audius, Internet Archive, ccMixter, radio stations and podcasts, labeled by source.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
+    }
+}
+
+private val genreCoverCache = androidx.compose.runtime.mutableStateMapOf<String, String>()
+
+private val GENRE_ICONS = mapOf(
+    "Pop" to Icons.Default.Mic, "Rock" to Icons.Default.ElectricBolt, "Hip-Hop" to Icons.Default.Speaker,
+    "Electronic" to Icons.Default.Equalizer, "Chill" to Icons.Default.Coffee, "Lo-fi" to Icons.Default.Headphones,
+    "Ambient" to Icons.Default.Cloud, "Jazz" to Icons.Default.Album, "Classical" to Icons.Default.MusicNote,
+    "Piano" to Icons.Default.Piano, "Acoustic" to Icons.Default.Audiotrack, "Folk" to Icons.Default.Forest,
+    "Metal" to Icons.Default.Whatshot, "Reggae" to Icons.Default.Spa, "World" to Icons.Default.Public,
+    "Soundtrack" to Icons.Default.Movie, "House" to Icons.Default.Nightlife, "Techno" to Icons.Default.Waves,
+    "Funk & Soul" to Icons.Default.Radio, "Blues" to Icons.Default.NightsStay, "Latin" to Icons.Default.Celebration,
+    "Focus" to Icons.Default.Psychology, "Workout" to Icons.Default.FitnessCenter, "Relax" to Icons.Default.SelfImprovement,
+)
+
+/** Genre tile: colour, an icon and a tilted cover from a real song in that genre. */
+@Composable
+private fun GenreTile(g: com.freemusicplayer.app.data.model.Genre, onClick: () -> Unit) {
+    val ui = LocalAppUi.current
+    val c = androidx.compose.ui.graphics.Color(g.color)
+    val cover = genreCoverCache[g.title]
+    androidx.compose.runtime.LaunchedEffect(g.title) {
+        if (cover == null) ui.container.catalog.genreCover(g)?.let { genreCoverCache[g.title] = it }
+    }
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(12.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c, androidx.compose.ui.graphics.lerp(c, androidx.compose.ui.graphics.Color.Black, 0.35f))))
+            .clickable(onClick = onClick),
+    ) {
+        // Big faint icon in the background.
+        Icon(GENRE_ICONS[g.title] ?: Icons.Default.MusicNote, null,
+            tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f),
+            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterStart).padding(start = 40.dp).size(90.dp)
+                .graphicsLayer { rotationZ = -12f })
+        // Tilted cover in the corner.
+        if (cover != null) coil3.compose.AsyncImage(
+            model = cover, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(end = 0.dp)
+                .graphicsLayer { rotationZ = 22f; translationX = 18f; translationY = 14f }
+                .size(70.dp).shadow(8.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)),
+        ) else Icon(GENRE_ICONS[g.title] ?: Icons.Default.MusicNote, null, tint = androidx.compose.ui.graphics.Color.White,
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(12.dp).size(34.dp))
+        Text(g.title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.padding(12.dp))
     }
 }

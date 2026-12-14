@@ -95,7 +95,7 @@ fun MiniPlayer(state: PlayerUiState, onOpen: () -> Unit) {
         .background(Brush.horizontalGradient(listOf(tint, androidx.compose.ui.graphics.lerp(tint, MaterialTheme.colorScheme.surfaceContainerHighest, 0.6f))))
         .clickable(onClick = onOpen)) {
         Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.animation.Crossfade(t.artworkUrl, label = "miniArt") { Artwork(it, size = 44.dp, shape = RoundedCornerShape(6.dp)) }
+            androidx.compose.animation.Crossfade(t.artworkUrl, label = "miniArt") { Artwork(it, size = 44.dp, shape = RoundedCornerShape(6.dp), seed = t.title) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
@@ -166,7 +166,7 @@ fun NowPlayingScreen() {
             androidx.compose.animation.AnimatedContent(t.artworkUrl to t.mediaId, label = "art",
                 transitionSpec = { (androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.92f))
                     .togetherWith(androidx.compose.animation.fadeOut()) }) { (url, _) ->
-                Artwork(url, modifier = Modifier.fillMaxWidth().shadow(24.dp, RoundedCornerShape(14.dp)), size = 340.dp, shape = RoundedCornerShape(14.dp))
+                Artwork(url, modifier = Modifier.fillMaxWidth().shadow(24.dp, RoundedCornerShape(14.dp)), size = 340.dp, shape = RoundedCornerShape(14.dp), seed = t.title)
             }
         }
         Spacer(Modifier.weight(0.5f))

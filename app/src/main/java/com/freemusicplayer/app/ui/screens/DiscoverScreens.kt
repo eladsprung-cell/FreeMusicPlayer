@@ -107,7 +107,7 @@ fun ArtistScreen(key: String) {
         item { BackBar() }
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Artwork(image, size = 180.dp, shape = CircleShape, fallback = Icons.Default.Person)
+                Artwork(image, size = 180.dp, shape = CircleShape, fallback = Icons.Default.Person, seed = name)
                 Spacer(Modifier.height(12.dp))
                 Text(name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 artist?.let { SourceBadge(it.source, Modifier.padding(top = 4.dp)) }
@@ -414,7 +414,7 @@ fun ImportScreen() {
                 }
                 Spacer(Modifier.height(16.dp))
                 Text("Option 2: paste a Spotify link or a list", style = MaterialTheme.typography.titleMedium)
-                Text("In Spotify tap Share → Copy link on a public playlist or album and paste it here (reads up to about 100 songs). " +
+                Text("In Spotify tap Share → Copy link on a public playlist or album and paste it here (reads the whole playlist when Spotify allows it). " +
                     "Or paste one song per line, like \"Artist - Song\".", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(pasted, { pasted = it }, Modifier.fillMaxWidth().padding(top = 6.dp), minLines = 3, maxLines = 8,
                     placeholder = { Text("Kevin MacLeod - Monkeys Spinning Monkeys\nBroke For Free - Night Owl") })
@@ -446,6 +446,7 @@ fun ImportScreen() {
                         Text(pl.name, style = MaterialTheme.typography.bodyLarge)
                         Text("${pl.items.size} songs" + if (pl.items.size > MAX_PER_PLAYLIST) " (first $MAX_PER_PLAYLIST will be imported)" else "",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        pl.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
@@ -479,7 +480,7 @@ fun ImportScreen() {
     }
 }
 
-private const val MAX_PER_PLAYLIST = 300
+private const val MAX_PER_PLAYLIST = 2000
 
 /** Big gradient card used on Home for AI / Import shortcuts. */
 @Composable

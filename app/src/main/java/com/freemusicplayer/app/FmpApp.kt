@@ -36,6 +36,7 @@ class AppContainer(app: Application) {
     val downloads = DownloadRepository(app, db.dao(), settings)
     val player = PlayerConnection(app)
     val ai = com.freemusicplayer.app.data.AiPlaylistMaker(settings, catalog)
+    val chat = com.freemusicplayer.app.data.MusicChat(settings, ai)
 }
 
 class FmpApp : Application(), SingletonImageLoader.Factory {

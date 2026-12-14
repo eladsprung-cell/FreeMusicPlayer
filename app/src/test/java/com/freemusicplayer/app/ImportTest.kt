@@ -93,4 +93,17 @@ class SpotifyLinkTest {
         assertEquals("Chill Mix", p.name)
         assertEquals(listOf(ImportItem("Night Owl", "Broke For Free"), ImportItem("Sunrise", "Lobo Loco")), p.items)
     }
+
+    @Test fun embedToken() {
+        val html = """{"session":{"accessToken":"BQAbcdefghijklmnopqrstuvwxyz_123","accessTokenExpirationTimestampMs":1}}"""
+        assertEquals("BQAbcdefghijklmnopqrstuvwxyz_123", com.freemusicplayer.app.data.SpotifyLink.embedToken(html))
+        assertNull(com.freemusicplayer.app.data.SpotifyLink.embedToken("<html></html>"))
+    }
+
+    @Test fun chatSongLine() {
+        val m = com.freemusicplayer.app.data.MusicChat.parse("It's by Leonard Cohen, released in 1984.\nSONG: Hallelujah - Leonard Cohen")
+        assertEquals("It's by Leonard Cohen, released in 1984.", m.text)
+        assertEquals("Hallelujah - Leonard Cohen", m.song)
+        assertNull(com.freemusicplayer.app.data.MusicChat.parse("Lo-fi is a relaxed style.").song)
+    }
 }

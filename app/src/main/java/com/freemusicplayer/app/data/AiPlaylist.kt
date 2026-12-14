@@ -58,34 +58,48 @@ class AiPlaylistMaker(private val settings: SettingsStore, private val catalog: 
         return pick
     }
 
-    private suspend fun ask(key: String, prompt: String): String = withContext(Dispatchers.IO) {
-        val m = model(key)
+    private suspend fun ask(key: String, prompt: String): String {
         val body = buildJsonObject {
             putJsonArray("contents") {
                 add(buildJsonObject { putJsonArray("parts") { add(buildJsonObject { put("text", prompt) }) } })
             }
             putJsonObject("generationConfig") { put("temperature", 0.9) }
-        }.toString()
+        }
+        return post(key, body)
+    }
+
+    private val slowClient by lazy {
+        Http.client.newBuilder().readTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(120, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
+    /** Sends a generateContent request with the user's key and returns the answer text. */
+    suspend fun post(key: String, body: kotlinx.serialization.json.JsonObject): String = withContext(Dispatchers.IO) {
+        val m = model(key)
         val req = Request.Builder().url("$base/$m:generateContent")
             .header("x-goog-api-key", key)
-            .post(body.toRequestBody("application/json".toMediaType())).build()
-        Http.client.newCall(req).execute().use { r ->
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        slowClient.newCall(req).execute().use { r ->
             val text = r.body.string()
             when (r.code) {
                 200 -> {}
                 400, 401, 403 -> {
                     if ("API_KEY" in text || "API key" in text) throw IOException("Your Gemini key isn't valid. Check it in Settings → AI.")
                     if ("location" in text.lowercase()) throw IOException("Gemini's free tier isn't available in your country.")
-                    throw IOException("Gemini refused the request (HTTP ${r.code}).")
+                    throw GeminiRefused(r.code, "Gemini refused the request (HTTP ${r.code}).")
                 }
                 404 -> { settings.setGeminiModel(""); throw IOException("That AI model was retired — please try again.") }
-                429 -> throw IOException("You've used today's free AI requests. Try again later (the limit resets daily).")
+                429 -> throw GeminiRefused(429, "You've used today's free AI requests. Try again later (the limit resets daily).")
                 else -> throw IOException("Gemini error (HTTP ${r.code}).")
             }
             val root = Http.json.parseToJsonElement(text)
-            root["candidates"].list().firstOrNull()["content"]["parts"].list().joinToString("") { it["text"].str().orEmpty() }
+            val answer = root["candidates"].list().firstOrNull()["content"]["parts"].list().joinToString("") { it["text"].str().orEmpty() }
+            if (answer.isBlank()) throw IOException("Gemini gave no answer. Try rephrasing.")
+            answer
         }
     }
+
+    class GeminiRefused(val code: Int, msg: String) : IOException(msg)
 
     suspend fun make(request: String): AiResult {
         val genres = GENRES.joinToString { it.jamendoTag }

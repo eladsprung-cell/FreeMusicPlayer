@@ -98,6 +98,8 @@ fun LibraryScreen(initialTab: String?) {
                     DropdownMenuItem({ Text("Download from link") }, { menu = false; dialog = "link" }, leadingIcon = { Icon(Icons.Default.Link, null) })
                     DropdownMenuItem({ Text("Import playlists (Spotify…)") }, { menu = false; ui.nav.navigate("import") },
                         leadingIcon = { Icon(Icons.Default.FileDownload, null) })
+                    DropdownMenuItem({ Text("Ask about music (AI)") }, { menu = false; ui.nav.navigate("chat") },
+                        leadingIcon = { Icon(Icons.Default.AutoAwesome, null) })
                     DropdownMenuItem({ Text("AI playlist") }, { menu = false; ui.nav.navigate("ai") },
                         leadingIcon = { Icon(Icons.Default.AutoAwesome, null) })
                 }
@@ -168,7 +170,7 @@ private fun PlaylistsTab(onNew: () -> Unit) {
             ListItem(
                 modifier = Modifier.clickable { ui.openPlaylist(p.id) },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-                leadingContent = { Artwork(p.artworkUrl, size = 52.dp) },
+                leadingContent = { Artwork(p.artworkUrl, size = 52.dp, seed = p.name) },
                 headlineContent = { Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = { Text("Playlist · ${p.count} items") })
         }
@@ -341,7 +343,7 @@ private fun FollowingTab() {
             val f = follows[i]
             androidx.compose.material3.ListItem(
                 modifier = Modifier.clickable { ui.openArtist(f.artistKey) },
-                leadingContent = { com.freemusicplayer.app.ui.Artwork(f.imageUrl, size = 52.dp, shape = androidx.compose.foundation.shape.CircleShape, fallback = Icons.Default.Person) },
+                leadingContent = { com.freemusicplayer.app.ui.Artwork(f.imageUrl, size = 52.dp, shape = androidx.compose.foundation.shape.CircleShape, fallback = Icons.Default.Person, seed = f.name) },
                 headlineContent = { Text(f.name) },
                 supportingContent = { Text(f.artistKey.substringBefore(":").replaceFirstChar { it.uppercase() }) },
                 colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
