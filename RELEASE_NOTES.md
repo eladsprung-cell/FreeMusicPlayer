@@ -1,4 +1,3 @@
-What's new in 1.3.0:
-- Sign in with email and password (with password reset) or with Google, in Settings → Account.
-- Your playlists, liked songs, podcast subscriptions, followed artists and podcast positions sync to every phone you sign in on.
-- Announcements from the FreeMusicPlayer team.
+What's new in 1.3.1:
+- Spotify links: playlists longer than 100 songs are now read in full (the app reads the playlist's web page in the background).
+- Import also searches ccMixter, and shows the list of songs that weren't found.

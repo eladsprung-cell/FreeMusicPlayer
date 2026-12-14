@@ -238,6 +238,7 @@ object SpotifyLink {
             target = parseId(finalUrl) ?: throw java.io.IOException("Couldn't open that Spotify link.")
         }
         val (type, id) = target
+        lastTarget = target
         val html = com.freemusicplayer.app.data.remote.Http.getText(
             "https://open.spotify.com/embed/$type/$id", mapOf("User-Agent" to BROWSER_UA))
         val first = parseEmbed(html) ?: throw java.io.IOException("Couldn't read the songs from that link. Is the playlist public?")
@@ -272,6 +273,9 @@ object SpotifyLink {
     }
 
     private const val EMBED_LIMIT = 100
+
+    /** (type, id) of the last link read, for the full-playlist web reader. */
+    @Volatile var lastTarget: Pair<String, String>? = null
     private const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
 
     /** The anonymous token Spotify's embed page uses for itself. */
@@ -300,5 +304,34 @@ object SpotifyLink {
         }
         e.arr()?.forEach { v -> findEntity(v, depth + 1)?.let { return it } }
         return null
+    }
+}
+
+/** Parses the song lists Spotify's web player downloads (used by the in-app reader). */
+object SpotifyWebParser {
+    data class Page(val name: String?, val items: List<ImportItem>, val total: Int)
+
+    fun parsePage(json: String): Page {
+        val root = runCatching { Json.parseToJsonElement(json) }.getOrNull() ?: return Page(null, emptyList(), 0)
+        val items = mutableListOf<ImportItem>()
+        var name: String? = null
+        var total = 0
+        fun walk(e: JsonElement?, key: String?, depth: Int) {
+            if (e == null || depth > 25) return
+            val o = e.obj()
+            if (o != null) {
+                val type = o["__typename"].str()
+                if (type == "Playlist" && name == null) name = o["name"].str()
+                if (total == 0 && key == "content") total = o["totalCount"].str()?.toIntOrNull() ?: 0
+                if (type == "Track" && key != "albumOfTrack") {
+                    val title = o["name"].str()
+                    val artist = o["artists"]["items"].list().firstOrNull()["profile"]["name"].str().orEmpty()
+                    if (!title.isNullOrBlank()) { items += ImportItem(title, artist); return }
+                }
+                o.forEach { (k, v) -> if (k != "albumOfTrack") walk(v, k, depth + 1) }
+            } else e.arr()?.forEach { walk(it, key, depth + 1) }
+        }
+        walk(root, null, 0)
+        return Page(name, items, total)
     }
 }

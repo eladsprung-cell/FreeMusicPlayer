@@ -1,6 +1,6 @@
 {
-  "versionName": "1.3.0",
+  "versionName": "1.3.1",
   "apk": "FreeMusicPlayer.apk",
-  "size": 5989823,
-  "notes": "- Sign in with email and password (with password reset) or with Google, in Settings → Account.\n- Your playlists, liked songs, podcast subscriptions, followed artists and podcast positions sync to every phone you sign in on.\n- Announcements from the FreeMusicPlayer team."
+  "size": 6022756,
+  "notes": "- Spotify links: playlists longer than 100 songs are now read in full (the app reads the playlist's web page in the background).\n- Import also searches ccMixter, and shows the list of songs that weren't found."
 }

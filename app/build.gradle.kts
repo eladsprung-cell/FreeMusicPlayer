@@ -11,6 +11,8 @@ plugins {
 // push announcements are then disabled). Drop google-services.json into app/ to enable them.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+    // The debug build (".debug" package) isn't registered in Firebase: build it without sign-in.
+    tasks.matching { it.name == "processDebugGoogleServices" }.configureEach { enabled = false }
 }
 
 // ---- Secrets: read from local.properties (never committed) or environment variables ----
@@ -24,7 +26,7 @@ fun secret(name: String, default: String = ""): String =
 // ---- Version: change ONLY appVersionName for each release (e.g. "1.2.3"). ----
 // versionCode is derived from it: 1.2.3 -> 10203. The in-app updater uses the same rule
 // on the GitHub release tag (v1.2.3), so tags and versionName must match.
-val appVersionName = "1.3.0"
+val appVersionName = "1.3.1"
 val appVersionCode = appVersionName.split(".").map { it.toInt() }
     .let { (maj, min, pat) -> maj * 10000 + min * 100 + pat }
 
@@ -122,6 +124,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("androidx.palette:palette-ktx:1.1.0")
+    implementation("androidx.webkit:webkit:1.18.0")
     // Google's on-device AI (Gemini Nano) — free, runs on supported phones only
     implementation("com.google.mlkit:genai-prompt:1.0.0")
 

@@ -94,6 +94,19 @@ class SpotifyLinkTest {
         assertEquals(listOf(ImportItem("Night Owl", "Broke For Free"), ImportItem("Sunrise", "Lobo Loco")), p.items)
     }
 
+    @Test fun webPlayerPage() {
+        val json = """{"data":{"playlistV2":{"__typename":"Playlist","name":"High school","content":{"totalCount":230,"items":[
+          {"itemV2":{"data":{"__typename":"Track","uri":"spotify:track:1","name":"Song One",
+            "artists":{"items":[{"profile":{"name":"Artist A"}}]},
+            "albumOfTrack":{"__typename":"Album","name":"Album X","artists":{"items":[{"profile":{"name":"Artist A"}}]}}}}},
+          {"itemV2":{"data":{"__typename":"Track","uri":"spotify:track:2","name":"Song Two","artists":{"items":[{"profile":{"name":"B"}},{"profile":{"name":"C"}}]}}}}
+        ]}}}}"""
+        val p = com.freemusicplayer.app.data.SpotifyWebParser.parsePage(json)
+        assertEquals("High school", p.name)
+        assertEquals(230, p.total)
+        assertEquals(listOf(ImportItem("Song One", "Artist A"), ImportItem("Song Two", "B")), p.items)
+    }
+
     @Test fun embedToken() {
         val html = """{"session":{"accessToken":"BQAbcdefghijklmnopqrstuvwxyz_123","accessTokenExpirationTimestampMs":1}}"""
         assertEquals("BQAbcdefghijklmnopqrstuvwxyz_123", com.freemusicplayer.app.data.SpotifyLink.embedToken(html))

@@ -55,6 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -339,7 +340,8 @@ fun AiSetupCard(device: OnDeviceAi.Status?, onChanged: () -> Unit) {
 
 // ------------------------------------------------------------------ Import playlists (Spotify export etc.)
 
-private class ImportOutcome(val name: String, val total: Int, val found: Int, val playlistId: String?, val exact: Int = found, val failed: Int = 0)
+private class ImportOutcome(val name: String, val total: Int, val found: Int, val playlistId: String?, val exact: Int = found, val failed: Int = 0,
+    val missing: List<com.freemusicplayer.app.data.ImportItem> = emptyList())
 
 @Composable
 fun ImportScreen() {
@@ -354,6 +356,8 @@ fun ImportScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableStateOf<Pair<String, Float>?>(null) }
     val outcomes = remember { mutableStateListOf<ImportOutcome>() }
+    var webTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var webCount by remember { mutableStateOf(0 to 0) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri ?: return@rememberLauncherForActivityResult
@@ -382,7 +386,7 @@ fun ImportScreen() {
         val list = playlists ?: return
         scope.launch {
             outcomes.clear()
-            val catalogs = listOf(ui.container.catalog.audius, ui.container.catalog.jamendo).filter { it !is com.freemusicplayer.app.data.remote.JamendoCatalog || it.configured }
+            val catalogs = listOf(ui.container.catalog.audius, ui.container.catalog.jamendo, ui.container.catalog.ccmixter).filter { it.configured }
             for (i in selected.sorted()) {
                 val pl = list[i]
                 val items = pl.items.take(MAX_PER_PLAYLIST)
@@ -392,7 +396,8 @@ fun ImportScreen() {
                 val exact = matched.count { it.second.exact }
                 val failed = matched.count { it.second.failed }
                 val id = if (tracks.isNotEmpty()) ui.library.createPlaylist(pl.name, tracks) else null
-                outcomes += ImportOutcome(pl.name, pl.items.size, tracks.size, id, exact, failed)
+                outcomes += ImportOutcome(pl.name, pl.items.size, tracks.size, id, exact, failed,
+                    missing = matched.filter { it.second.track == null && !it.second.failed }.map { it.first })
             }
             progress = null
         }
@@ -423,7 +428,11 @@ fun ImportScreen() {
                 if (isShareLink) Button(onClick = {
                     scope.launch {
                         error = null; linkLoading = true
-                        try { val p = SpotifyLink.fetch(pasted); playlists = listOf(p); selected.clear(); selected.add(0) }
+                        try {
+                            val p = SpotifyLink.fetch(pasted); playlists = listOf(p); selected.clear(); selected.add(0)
+                            // Spotify's link page stops at 100 songs: read the full list from the web page.
+                            if (p.note != null) { webCount = p.items.size to 0; webTarget = SpotifyLink.lastTarget }
+                        }
                         catch (e: Exception) { error = e.message ?: "Couldn't read that link" }
                         linkLoading = false
                     }
@@ -453,8 +462,34 @@ fun ImportScreen() {
                 }
             }
             item {
-                Button(onClick = { runImport() }, enabled = progress == null && selected.isNotEmpty(),
+                Button(onClick = { runImport() }, enabled = progress == null && webTarget == null && selected.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text("Import ${selected.size} playlist${if (selected.size == 1) "" else "s"}") }
+            }
+        }
+        webTarget?.let { (type, id) ->
+            item(key = "webreader") {
+                Column(Modifier.padding(16.dp)) {
+                    val (got, total) = webCount
+                    Text(if (total > 0) "Reading the full playlist from Spotify… $got of $total songs" else "Reading the full playlist from Spotify… $got songs")
+                    if (total > 0) LinearProgressIndicator(progress = { (got.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                    else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+                    TextButton(onClick = { webTarget = null }) { Text("Stop and use what was read") }
+                    // The invisible browser (takes no space on screen).
+                    Box(Modifier.fillMaxWidth().height(1.dp).clipToBounds()) {
+                        SpotifyWebReader(type, id,
+                            onProgress = { n, t -> webCount = maxOf(n, webCount.first) to (if (t > 0) t else webCount.second) },
+                            onDone = { name, items ->
+                                val current = playlists?.firstOrNull()
+                                if (current != null && items.size > current.items.size) {
+                                    playlists = listOf(ImportPlaylist(name?.takeIf { it.isNotBlank() } ?: current.name, items))
+                                } else if (current != null) {
+                                    playlists = listOf(current.copy(note = "Spotify didn't let the app read more than ${current.items.size} songs from this link. " +
+                                        "For the full playlist use your Spotify data file (option 1)."))
+                                }
+                                webTarget = null
+                            })
+                    }
+                }
             }
         }
         progress?.let { (name, f) ->
@@ -484,6 +519,18 @@ fun ImportScreen() {
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 o.playlistId?.let { id -> TextButton(onClick = { ui.openPlaylist(id) }) { Text("Open") } }
+            }
+            if (o.missing.isNotEmpty()) {
+                var open by remember { mutableStateOf(false) }
+                TextButton(onClick = { open = !open }, modifier = Modifier.padding(start = 40.dp)) {
+                    Text(if (open) "Hide songs not found" else "Show ${o.missing.size} songs not found")
+                }
+                if (open) Column(Modifier.padding(start = 56.dp, end = 16.dp, bottom = 8.dp)) {
+                    o.missing.forEach { m ->
+                        Text(listOf(m.artist, m.title).filter { it.isNotBlank() }.joinToString(" – "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
     }
