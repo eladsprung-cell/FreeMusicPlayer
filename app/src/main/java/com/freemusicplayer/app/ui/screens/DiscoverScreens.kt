@@ -339,7 +339,7 @@ fun AiSetupCard(device: OnDeviceAi.Status?, onChanged: () -> Unit) {
 
 // ------------------------------------------------------------------ Import playlists (Spotify export etc.)
 
-private class ImportOutcome(val name: String, val total: Int, val found: Int, val playlistId: String?)
+private class ImportOutcome(val name: String, val total: Int, val found: Int, val playlistId: String?, val exact: Int = found, val failed: Int = 0)
 
 @Composable
 fun ImportScreen() {
@@ -388,9 +388,11 @@ fun ImportScreen() {
                 val items = pl.items.take(MAX_PER_PLAYLIST)
                 progress = pl.name to 0f
                 val matched = SongMatcher.matchAll(items, catalogs) { done -> progress = pl.name to done.toFloat() / items.size }
-                val tracks = matched.mapNotNull { it.second }.distinctBy { it.mediaId }
+                val tracks = matched.mapNotNull { it.second.track }.distinctBy { it.mediaId }
+                val exact = matched.count { it.second.exact }
+                val failed = matched.count { it.second.failed }
                 val id = if (tracks.isNotEmpty()) ui.library.createPlaylist(pl.name, tracks) else null
-                outcomes += ImportOutcome(pl.name, pl.items.size, tracks.size, id)
+                outcomes += ImportOutcome(pl.name, pl.items.size, tracks.size, id, exact, failed)
             }
             progress = null
         }
@@ -472,7 +474,14 @@ fun ImportScreen() {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(o.name)
-                    Text("Found ${o.found} of ${o.total} songs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        when {
+                            o.failed == o.total -> "Couldn't reach the music sources. Check your internet (or VPN) and try again."
+                            else -> "Found ${o.found} of ${o.total}: ${o.exact} same recording, ${o.found - o.exact} other versions (covers / remixes)" +
+                                (if (o.failed > 0) ". ${o.failed} couldn't be checked (connection problem)" else "") +
+                                ". The rest aren't on free sources."
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 o.playlistId?.let { id -> TextButton(onClick = { ui.openPlaylist(id) }) { Text("Open") } }
             }

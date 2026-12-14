@@ -169,16 +169,38 @@ object SongMatcher {
         return 0.65 * ts + 0.35 * asim
     }
 
-    suspend fun match(item: ImportItem, catalogs: List<MusicCatalog>): Track? = coroutineScope {
-        val q = listOf(item.artist, item.title).filter { it.isNotBlank() }.joinToString(" ")
-        catalogs.map { c -> async { runCatching { c.searchTracks(q, 8) }.getOrDefault(emptyList()) } }
-            .awaitAll().flatten()
-            .map { it to score(item, it) }.filter { it.second > 0 }.maxByOrNull { it.second }?.first
+    /** Same song by a different artist (a cover / remix / tribute): the title must match closely. */
+    fun versionScore(item: ImportItem, t: Track): Double {
+        val ts = similarity(item.title, t.title)
+        val contains = normalize(t.title).contains(normalize(item.title)) && normalize(item.title).length >= 4
+        return if (ts >= 0.8 || contains) 0.5 * maxOf(ts, 0.8) else 0.0
     }
 
-    suspend fun matchAll(items: List<ImportItem>, catalogs: List<MusicCatalog>, onProgress: (Int) -> Unit): List<Pair<ImportItem, Track?>> =
+    data class Match(val track: Track?, val exact: Boolean, val failed: Boolean = false)
+
+    private suspend fun search(c: MusicCatalog, q: String): List<Track>? {
+        repeat(3) { attempt ->
+            try { return c.searchTracks(q, 10) } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                kotlinx.coroutines.delay(600L * (attempt + 1))   // rate limits: wait and retry
+            }
+        }
+        return null
+    }
+
+    suspend fun match(item: ImportItem, catalogs: List<MusicCatalog>): Match = coroutineScope {
+        val queries = listOf(listOf(item.artist, item.title).filter { it.isNotBlank() }.joinToString(" "), item.title).distinct()
+        val results = catalogs.flatMap { c -> queries.map { q -> async { search(c, q) } } }.awaitAll()
+        if (results.all { it == null }) return@coroutineScope Match(null, false, failed = true)
+        val all = results.filterNotNull().flatten().distinctBy { it.mediaId }.filter { !it.isLive }
+        all.map { it to score(item, it) }.filter { it.second > 0 }.maxByOrNull { it.second }?.let { return@coroutineScope Match(it.first, true) }
+        val v = all.map { it to versionScore(item, it) }.filter { it.second > 0 }.maxByOrNull { it.second }
+        Match(v?.first, false)
+    }
+
+    suspend fun matchAll(items: List<ImportItem>, catalogs: List<MusicCatalog>, onProgress: (Int) -> Unit): List<Pair<ImportItem, Match>> =
         coroutineScope {
-            val gate = Semaphore(3)
+            val gate = Semaphore(2)
             var done = 0
             items.map { item ->
                 async {

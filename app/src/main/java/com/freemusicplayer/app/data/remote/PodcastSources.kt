@@ -90,15 +90,7 @@ class ItunesDirectory(private val country: suspend () -> String) : PodcastDirect
                 if (found.isNotEmpty()) return found
             } catch (e: Exception) { last = e }
         }
-        // Fallback: well-known topics; Apple's search ranks popular shows first.
-        val topics = listOf("news", "comedy", "true crime", "music", "history", "science", "technology", "sports")
-        val out = mutableListOf<Podcast>()
-        for (t in topics) {
-            try { out += Http.getJson(searchUrl(t, 4), APPLE)["results"].list().mapNotNull(::parse) } catch (e: Exception) { last = e }
-            if (out.size >= limit) break
-        }
-        if (out.isEmpty()) throw last ?: java.io.IOException("No podcasts found")
-        return out.distinctBy { it.feedUrl }.take(limit)
+        throw last ?: java.io.IOException("No chart available")
     }
 
     private fun searchUrl(q: String, limit: Int) = "https://itunes.apple.com/search?media=podcast&entity=podcast&limit=$limit&term=${Uri.encode(q)}"
@@ -108,6 +100,44 @@ class ItunesDirectory(private val country: suspend () -> String) : PodcastDirect
         private val APPLE = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36",
             "Accept" to "application/json")
     }
+}
+
+// ------------------------------------------------------------------------------------------
+// fyyd.de — free open podcast directory, no key. Used when Apple is slow or unreachable.
+// ------------------------------------------------------------------------------------------
+class FyydDirectory : PodcastDirectory {
+    override val name = "fyyd"
+
+    private fun parse(r: kotlinx.serialization.json.JsonElement): Podcast? {
+        val feed = (r["xmlURL"] ?: r["xmlurl"]).str()?.takeIf { it.startsWith("http") } ?: return null
+        return Podcast(feed, r["title"].str() ?: "Podcast", r["author"].str().orEmpty(),
+            (r["imgURL"] ?: r["layoutImageURL"] ?: r["thumbImageURL"]).str(), r["description"].str().orEmpty(), name)
+    }
+
+    override suspend fun search(query: String, limit: Int) =
+        Http.getJson("https://api.fyyd.de/0.2/search/podcast?title=${Uri.encode(query)}&count=$limit")["data"].list().mapNotNull(::parse)
+
+    override suspend fun top(limit: Int) =
+        Http.getJson("https://api.fyyd.de/0.2/feature/podcast/hot?count=$limit")["data"].list().mapNotNull(::parse)
+}
+
+// ------------------------------------------------------------------------------------------
+// gpodder.net — free open podcast directory, no key.
+// ------------------------------------------------------------------------------------------
+class GpodderDirectory : PodcastDirectory {
+    override val name = "gpodder.net"
+
+    private fun parse(r: kotlinx.serialization.json.JsonElement): Podcast? {
+        val feed = r["url"].str()?.takeIf { it.startsWith("http") } ?: return null
+        return Podcast(feed, r["title"].str() ?: "Podcast", r["author"].str().orEmpty(),
+            (r["scaled_logo_url"] ?: r["logo_url"]).str(), r["description"].str().orEmpty(), name)
+    }
+
+    override suspend fun search(query: String, limit: Int) =
+        Http.getJson("https://gpodder.net/search.json?q=${Uri.encode(query)}").list().mapNotNull(::parse).take(limit)
+
+    override suspend fun top(limit: Int) =
+        Http.getJson("https://gpodder.net/toplist/$limit.json").list().mapNotNull(::parse)
 }
 
 // ------------------------------------------------------------------------------------------

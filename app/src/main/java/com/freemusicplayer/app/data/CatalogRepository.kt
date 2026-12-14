@@ -26,6 +26,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeout
 import java.net.UnknownHostException
+import com.freemusicplayer.app.data.remote.FyydDirectory
+import com.freemusicplayer.app.data.remote.GpodderDirectory
 
 /** Combines every free & legal source into one search / browse experience. */
 class CatalogRepository(private val dao: LibraryDao, private val settings: SettingsStore) {
@@ -38,6 +40,8 @@ class CatalogRepository(private val dao: LibraryDao, private val settings: Setti
 
     val podcastIndex = PodcastIndexDirectory()
     val itunes = ItunesDirectory { settings.current().podcastCountry.ifBlank { "us" } }
+    val fyyd = FyydDirectory()
+    val gpodder = GpodderDirectory()
 
     /** Runs [block] with a timeout; a failure becomes an error entry instead of an exception. */
     private suspend fun <T> safe(source: String, block: suspend () -> List<T>): SourceResult<T> = try {
@@ -69,7 +73,7 @@ class CatalogRepository(private val dao: LibraryDao, private val settings: Setti
         val trackJobs = active.map { c -> async { safe(c.name) { c.searchTracks(q) } } }
         val collJobs = active.map { c -> async { safe(c.name) { c.searchCollections(q) } } }
         val radioJob = async { safe(radio.name) { radio.searchTracks(q, 15) } }
-        val podJobs = listOf(podcastIndex, itunes).filter { it.configured }
+        val podJobs = listOf(podcastIndex, itunes, fyyd).filter { it.configured }
             .map { d -> async { safe(d.name) { d.search(q) } } }
 
         val tracks = trackJobs.awaitAll()
@@ -96,10 +100,26 @@ class CatalogRepository(private val dao: LibraryDao, private val settings: Setti
     suspend fun liveConcerts() = safe(archive.name) { archive.featuredCollections(12) }
     suspend fun ccmixterPicks() = safe(ccmixter.name) { ccmixter.featured(20) }
     suspend fun topRadio() = safe(radio.name) { radio.featured(20) }
-    suspend fun topPodcasts(): SourceResult<Podcast> =
-        if (podcastIndex.configured) safe(podcastIndex.name) { podcastIndex.top(20) }.let {
-            if (it.items.isEmpty()) safe(itunes.name) { itunes.top(20) } else it
-        } else safe(itunes.name) { itunes.top(20) }
+    /**
+     * Top podcasts: asks every directory at once and shows the best one that answers in time
+     * (Podcast Index, then Apple, then fyyd / gpodder.net), so one slow directory can't block it.
+     */
+    suspend fun topPodcasts(): SourceResult<Podcast> = supervisorScope {
+        val dirs = listOf(podcastIndex, itunes, fyyd, gpodder).filter { it.configured }
+        val jobs = dirs.map { d -> d to async { try { withTimeout(12_000) { d.top(20) } } catch (e: Exception) {
+            if (e is CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+            Log.w("Catalog", "${d.name} charts failed", e); emptyList() } } }
+        // Wait for the preferred ones briefly; then take whatever answered first.
+        for ((d, job) in jobs) {
+            val r = if (d === itunes || d === podcastIndex) job.await() else continue
+            if (r.isNotEmpty()) { jobs.forEach { it.second.cancel() }; return@supervisorScope SourceResult(d.name, r) }
+        }
+        for ((d, job) in jobs) {
+            val r = job.await()
+            if (r.isNotEmpty()) { jobs.forEach { it.second.cancel() }; return@supervisorScope SourceResult(d.name, r) }
+        }
+        SourceResult("Podcasts", emptyList(), "no podcast directory answered; check your internet or VPN")
+    }
 
     suspend fun collectionTracks(id: String): List<Track> = when {
         id.startsWith("genre:") -> genreTracks(GENRES[id.removePrefix("genre:").toInt()])
