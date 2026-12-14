@@ -11,7 +11,7 @@ PODCASTINDEX_KEY=
 PODCASTINDEX_SECRET=
 
 # ---- In-app updates: your PUBLIC GitHub repo as owner/name ----
-GITHUB_REPO=your-github-username/FreeMusicPlayer
+GITHUB_REPO=eladsprung-cell/FreeMusicPlayer
 
 # ---- Release signing (see docs/SETUP_GUIDE.md, step 5) ----
 # Path to your keystore, absolute or relative to this folder. Keep the .jks OUTSIDE git.

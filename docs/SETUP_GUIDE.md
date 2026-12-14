@@ -27,6 +27,12 @@ Then for every new version: **"Publishing an update"** at the end.
 
 ## 2. Put the project on GitHub
 
+> **Already done for you:** the project is at https://github.com/eladsprung-cell/FreeMusicPlayer (public), and the
+> app already checks that repo for updates. To get it on your computer, run
+> `git clone https://github.com/eladsprung-cell/FreeMusicPlayer.git` (or in Android Studio: **File → New → Project from
+> Version Control** and paste that URL). Then skip to item 5 below (`local.properties`).
+> Items 1–4 are only needed if you ever start a new repo from scratch.
+
 1. Create a free account at https://github.com.
 2. Click **+ → New repository**. Name it `FreeMusicPlayer` and choose **Public**. Releases must be
    public so the app can download updates without a password. Click **Create repository**.

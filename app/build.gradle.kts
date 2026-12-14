@@ -45,7 +45,7 @@ android {
         buildConfigField("String", "AUDIUS_API_KEY", "\"${secret("AUDIUS_API_KEY")}\"")
         buildConfigField("String", "PODCASTINDEX_KEY", "\"${secret("PODCASTINDEX_KEY")}\"")
         buildConfigField("String", "PODCASTINDEX_SECRET", "\"${secret("PODCASTINDEX_SECRET")}\"")
-        buildConfigField("String", "GITHUB_REPO", "\"${secret("GITHUB_REPO")}\"")
+        buildConfigField("String", "GITHUB_REPO", "\"${secret("GITHUB_REPO", "eladsprung-cell/FreeMusicPlayer")}\"")
     }
 
     signingConfigs {
