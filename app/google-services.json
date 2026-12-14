@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "130243918999",
+    "project_id": "freemusicplayer-f5359",
+    "storage_bucket": "freemusicplayer-f5359.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:130243918999:android:d46a5e024819899f06fdd2",
+        "android_client_info": {
+          "package_name": "com.freemusicplayer.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "130243918999-t5s1oumvlj25qdv45r6vvtlhduhg5nfr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.freemusicplayer.app",
+            "certificate_hash": "03f7ad69ad69dfb9f4248aac257f03e21273c867"
+          }
+        },
+        {
+          "client_id": "130243918999-i1mvad7qmg914t6org19avmd0qi2hrt3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBmGJKgNlIN68Cbp2-qX2WNVkFEeVKJ8X4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "130243918999-i1mvad7qmg914t6org19avmd0qi2hrt3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

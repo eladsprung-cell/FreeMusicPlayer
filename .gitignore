@@ -11,6 +11,5 @@
 /captures/
 .externalNativeBuild/
 .cxx/
-/app/google-services.json
 /release/
 /dist/
