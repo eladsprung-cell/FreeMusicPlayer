@@ -63,8 +63,10 @@ git remote add origin https://github.com/YOUR-NAME/FreeMusicPlayer.git
 git push -u origin main
 ```
 
-`.gitignore` already keeps `local.properties`, your keystore (`*.jks`) and `google-services.json`
-out of GitHub, so your secrets never get uploaded.
+`.gitignore` already keeps `local.properties` and your keystore (`*.jks`) out of GitHub, so your
+secrets never get uploaded. `app/google-services.json` *is* stored in the repo on purpose: it only
+identifies your Firebase project (it is inside every APK anyway), and your data stays protected by the
+Firestore rules.
 
 4. Open the project in Android Studio with **File → Open** and pick the `FreeMusicPlayer` folder.
 5. Copy `local.properties.example` to `local.properties` (same folder). Android Studio may already have created
